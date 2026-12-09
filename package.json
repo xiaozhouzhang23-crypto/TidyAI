@@ -1,0 +1,57 @@
+{
+  "name": "tidyai",
+  "version": "0.1.0",
+  "description": "TidyAI 智能整理师 - 本地文件整理 Agent 桌面应用",
+  "main": "electron/main.cjs",
+  "author": "",
+  "license": "MIT",
+  "scripts": {
+    "dev": "concurrently -k -n vite,electron -c cyan,green \"npm:dev:vite\" \"npm:dev:electron\"",
+    "dev:vite": "vite",
+    "dev:electron": "electron .",
+    "typecheck": "tsc --noEmit",
+    "test:core": "node test/core.test.cjs",
+    "build": "npm run typecheck && vite build",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "concurrently": "^9.0.1",
+    "electron": "^37.10.3",
+    "electron-builder": "^24.13.3",
+    "typescript": "^5.5.3",
+    "vite": "^5.4.0"
+  },
+  "build": {
+    "appId": "com.tidyai.desktop",
+    "productName": "TidyAI",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "demo/app-preview.html",
+      "electron/**/*",
+      "db/schema.sql",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}
