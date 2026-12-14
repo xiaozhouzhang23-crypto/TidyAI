@@ -23,9 +23,11 @@ fs.writeFileSync(path.join(root, '课程资料', '课件.pdf'), 'keep-too');
 // 1) 计数：只数普通文件（2 个），子目录不算
 assert.equal(countPending(root), 2, '待清理计数应为 2 个普通文件');
 
-// 2) 清空：返回删除数，实际文件删除
+// 2) 清空：返回删除数，实际文件删除，且整个「待清理」文件夹本身被删除
 const res = clearPending(root);
 assert.equal(res.removed, 3, '应删除 2 个文件 + 1 个子目录');
+assert.equal(res.folderRemoved, true, '应标记整个文件夹已删除');
+assert.equal(fs.existsSync(pending), false, '「待清理」文件夹本身应被删除，无需用户手动再删');
 assert.equal(fs.existsSync(path.join(pending, '旧版_v1.docx')), false, '旧版应被删除');
 assert.equal(fs.existsSync(path.join(pending, '子目录')), false, '子目录应被删除');
 assert.equal(countPending(root), 0, '清空后计数应为 0');

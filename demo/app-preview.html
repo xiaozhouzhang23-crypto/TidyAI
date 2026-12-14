@@ -211,9 +211,9 @@ html.electron-native .titlebar{display:none}
 .pending-tip{display:flex;gap:8px;align-items:flex-start;background:var(--brand-soft);border:1px solid #dbe4ff;color:var(--ink2);border-radius:9px;padding:9px 11px;font-size:11px;line-height:1.65;margin:2px 0 10px}
 .pending-tip .pi{flex-shrink:0}
 .pending-tip b{color:var(--brand)}
-/* 状态栏「清空待清理」按钮：警示色，与撤销区分 */
-.sbtn.clearbtn{border-color:#f0c2c2;background:var(--danger-soft);color:var(--danger)}
-.sbtn.clearbtn:hover{background:var(--danger);color:#fff;border-color:var(--danger)}
+/* 整理结果卡片底部「清空待清理」按钮：警示色，与撤销区分 */
+.btn.clearbtn2{border-color:#f0c2c2;background:var(--danger-soft);color:var(--danger);margin-left:auto}
+.btn.clearbtn2:hover{background:var(--danger);color:#fff;border-color:var(--danger)}
 /* 清空确认弹窗：红底强调不可逆 */
 .modal .mico.danger{background:var(--danger-soft)}
 .modal .mico.danger svg{color:var(--danger)}
@@ -271,10 +271,10 @@ html.electron-native .titlebar{display:none}
   <div id="clearMask" class="mask" style="display:none">
     <div class="modal">
       <div class="mico danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></div>
-      <h3 class="danger">清空「待清理」</h3>
-      <p class="mlead">「待清理」里的文件是整理时被替换下来的旧版本和重复项，之前一直暂存着、没有删除。清空后它们将被<b>永久删除，不可恢复</b>。</p>
-      <div class="clear-warn" id="clearWarn">即将删除「待清理」中的文件。此操作不可撤销，请确认这些旧版本确实不再需要。</div>
-      <button class="mbtn danger" id="clearBtn" onclick="doClearPending()">确认永久删除</button>
+      <h3 class="danger">是否删除「待清理」文件夹</h3>
+      <p class="mlead">「待清理」文件夹里是整理时被替换下来的旧版本和重复项，之前一直暂存着、没有删除。删除后整个文件夹连同里面的文件将被<b>永久删除，不可恢复</b>，无需您再手动删除空文件夹。</p>
+      <div class="clear-warn" id="clearWarn">即将删除整个「待清理」文件夹。此操作不可撤销，请确认这些旧版本确实不再需要。</div>
+      <button class="mbtn danger" id="clearBtn" onclick="doClearPending()">确认删除文件夹</button>
       <button class="msub" onclick="cancelClearPending()">取消，先不清空</button>
     </div>
   </div>
@@ -435,8 +435,7 @@ function renderStatus(){
   const canUndo=S.msgs.some(m=>m.kind==='logs'&&!m.undone&&!m.running);
   const left=f?ICO_PIN+'<span>当前工作区：<b>'+esc(f.name)+'文件夹</b></span><span class="sep">·</span><span>'+f.n+' 个文件</span>':'<span>尚未授权任何文件夹</span>';
   const shield=S.folders.length?'<span class="shield">'+ICO_SHIELD+'数据已在本地沙箱保护中</span>':'';
-  const clearBtn=S.pendingCount>0?'<button class="sbtn clearbtn" onclick="askClearPending()">🗑 清空待清理（'+S.pendingCount+'）</button>':'';
-  $('statusbar').innerHTML=left+shield+clearBtn+(canUndo?'<button class="sbtn" onclick="undoLast()">↩ 撤销上一次整理</button>':'');
+  $('statusbar').innerHTML=left+shield+(canUndo?'<button class="sbtn" onclick="undoLast()">↩ 撤销上一次整理</button>':'');
 }
 function pastSessions(){
   return S.sessions.filter(s=>s.id!==S.sid&&(!S.cur||s.folderId===S.cur)).sort((a,b)=>b.id-a.id);
@@ -608,7 +607,7 @@ function renderMsg(m){
     inner+='<div class="plan-card" data-plan="'+m.id+'"><div class="ph">整理方案 · 共 '+m.steps.length+' 步'+(merged?' · 重命名已合并展示':'')+'</div>';
     // 方案把旧版移入「待清理」时，先向用户解释这个文件夹是什么（不是删除、可撤销、可清空）
     const hasPending=m.steps.some(s=>/待清理/.test((s.title||'')+' '+(s.detail||'')+' '+(s.reason||'')));
-    if(hasPending)inner+='<div class="pending-tip"><span class="pi">📁</span><span><b>关于「待清理」：</b>旧版本和重复文件不会直接删除，而是先移到这里暂存，随时可以「撤销上一次整理」放回原位。确认不再需要后，可在左下角「🗑 清空待清理」永久删除。</span></div>';
+    if(hasPending)inner+='<div class="pending-tip"><span class="pi">📁</span><span><b>关于「待清理」：</b>旧版本和重复文件不会直接删除，而是先移到这里暂存，随时可以「撤销上一次整理」放回原位。确认不再需要后，可在整理完成的结果卡片底部点「🗑 清空待清理」永久删除。</span></div>';
     inner+='<div class="tree">'+tree+'</div>';
     if(hasDanger){
       inner+='<div class="danger-box"><div class="db-title">⚠ 高危操作提醒</div><div class="db-text">该方案包含删除文件的操作，删除后无法自动恢复。若要执行，请在下方输入「确认」二字。</div>'+
@@ -625,7 +624,10 @@ function renderMsg(m){
   }
   if(m.kind==='logs'){
     inner+='<div class="mtext">'+(m.running?'正在逐项整理，请留意资源管理器中的变化…':'整理完成了。')+'</div><ul class="loglist">'+m.logs.map(l=>'<li class="'+l.k+'"><span class="ic">'+(l.k==='ok'?'✓':l.k==='warn'?'!':'↩')+'</span><span>'+esc(l.t)+(l.s?'<span class="sub">'+esc(l.s)+'</span>':'')+'</span></li>').join('')+'</ul>';
-    inner+='<div class="sumline"><span>共 <b>'+m.logs.filter(l=>l.k==='ok').length+'</b> 项成功'+(m.undone?' · 已撤销':'')+'</span>'+(m.undone||m.running?'':'<button class="btn" onclick="undo('+m.id+')">撤销本次整理</button>')+'</div>';
+    // 这次整理把旧版移入了「待清理」→ 在结果卡片底部提供「清空待清理」入口
+    const hasPendingLogs=m.logs&&m.logs.some(l=>/待清理/.test(l.t));
+    const clearBt=(hasPendingLogs&&!m.running&&!m.cleared&&S.pendingCount>0)?'<button class="btn clearbtn2" onclick="askClearPending()">🗑 清空待清理（'+S.pendingCount+'）</button>':'';
+    inner+='<div class="sumline"><span>共 <b>'+m.logs.filter(l=>l.k==='ok').length+'</b> 项成功'+(m.undone?' · 已撤销':'')+'</span>'+(m.undone||m.running?'':'<button class="btn" onclick="undo('+m.id+')">撤销本次整理</button>')+clearBt+'</div>';
   }
   return '<div class="msg ai"><div class="avatar">'+ICO_LOGO+'</div><div class="body">'+inner+'</div></div>';
 }
@@ -885,7 +887,7 @@ function undoLast(){
 function askClearPending(){
   if(!(S.pendingCount>0)){showToast('「待清理」里没有文件');return}
   const w=$('clearWarn');
-  if(w)w.textContent='即将永久删除「待清理」中的 '+S.pendingCount+' 个旧版本/重复文件，删除后不可恢复、也无法再撤销放回。其它文件不受影响。';
+  if(w)w.textContent='是否删除「待清理」文件夹？将永久删除其中的 '+S.pendingCount+' 个旧版本/重复文件以及该文件夹本身，删除后不可恢复、也无法再撤销放回。其它文件不受影响。';
   $('clearMask').style.display='flex';
 }
 function cancelClearPending(){$('clearMask').style.display='none'}
@@ -894,7 +896,7 @@ function doClearPending(){
   const n=S.pendingCount||0;
   $('clearMask').style.display='none';
   S.pendingCount=0;S.pendingCleared=true;
-  S.msgs.push({role:'ai',kind:'notice',text:'「待清理」已清空，'+n+' 个旧版本/重复文件已永久删除，不可恢复。'});
+  S.msgs.push({role:'ai',kind:'notice',text:'「待清理」文件夹及其中的 '+n+' 个旧版本/重复文件已永久删除，不可恢复，无需再手动删除文件夹。'});
   // 之前的整理已无法把旧版放回，标记为不可撤销
   S.msgs.forEach(m=>{if(m.kind==='logs'&&!m.undone&&m.logs&&m.logs.some(l=>/待清理/.test(l.t)))m.cleared=true});
   renderAll();
@@ -1108,7 +1110,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       $('clearMask').style.display='none';
       if(!r||r.ok===false){showToast('清空失败：'+((r&&r.error)||'未知错误'));return}
       S.pendingCleared=true;
-      S.msgs.push({role:'ai',kind:'notice',text:'「待清理」已清空，'+(r.removed||0)+' 个旧版本/重复文件已永久删除，不可恢复。'});
+      S.msgs.push({role:'ai',kind:'notice',text:'「待清理」文件夹及其中的 '+(r.removed||0)+' 个旧版本/重复文件已永久删除，不可恢复，无需再手动删除文件夹。'});
       // 之前整理的旧版已被删除，无法再撤销放回
       S.msgs.forEach(m=>{if(m.kind==='logs'&&!m.undone&&m.logs&&m.logs.some(l=>/待清理/.test(l.t)))m.cleared=true});
       await refreshPending();
@@ -1117,7 +1119,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
     }catch(e){
       $('clearMask').style.display='none';showToast('清空失败：'+(e.message||e));
     }finally{
-      if(btn){btn.disabled=false;btn.textContent='确认永久删除'}
+      if(btn){btn.disabled=false;btn.textContent='确认删除文件夹'}
     }
   };
 

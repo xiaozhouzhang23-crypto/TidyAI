@@ -22,27 +22,24 @@ function countPending(rootDir) {
   return fs.readdirSync(safe, { withFileTypes: true }).filter((e) => e.isFile()).length;
 }
 
-// 永久清空「待清理」里的文件。返回删除的文件数与明细。
-// 只删除该目录下的普通文件；遇到子目录递归删除其内容，但每个路径都先过白名单。
+// 永久删除整个「待清理」文件夹（连同其中文件），用户无需再手动删空文件夹。
+// 返回删除的文件数、明细，以及文件夹是否被删除。所有路径先过白名单。
 function clearPending(rootDir) {
   const pending = pendingDirOf(rootDir);
-  if (!fs.existsSync(pending)) return { removed: 0, names: [] };
+  if (!fs.existsSync(pending)) return { removed: 0, names: [], folderRemoved: false };
   const safe = security.assertSafe(pending, { allowRootItself: true });
   const removed = [];
   for (const entry of fs.readdirSync(safe, { withFileTypes: true })) {
     const full = path.join(safe, entry.name);
     // 逐个校验，防止目录内出现指向沙箱外的符号链接
     security.assertSafe(full);
-    if (entry.isDirectory()) {
-      fs.rmSync(full, { recursive: true, force: true });
-    } else if (entry.isFile() || entry.isSymbolicLink()) {
-      fs.unlinkSync(full);
-    } else {
-      continue;
+    if (entry.isDirectory() || entry.isFile() || entry.isSymbolicLink()) {
+      removed.push(entry.name);
     }
-    removed.push(entry.name);
   }
-  return { removed: removed.length, names: removed };
+  // 整目录删除：每个子路径已在上面校验过，不会跟随指向沙箱外的符号链接逃逸
+  fs.rmSync(safe, { recursive: true, force: true });
+  return { removed: removed.length, names: removed, folderRemoved: true };
 }
 
 module.exports = { PENDING_DIR, countPending, clearPending };
