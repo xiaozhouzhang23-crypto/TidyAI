@@ -791,9 +791,15 @@ function addFolder(){showPrivacy()}
 // 切换工作区时加载该文件夹最近一段会话，不再清空历史
 function activateFolder(id){
   S.cur=id;
+  syncSessionToFolder(id);
+}
+// 统一按当前工作区同步会话：让 S.sid / S.msgs 始终指向 S.cur 这个文件夹。
+// 新文件夹没有任何会话时必须清空，避免沿用上一个文件夹的整理内容。
+function syncSessionToFolder(id){
   const list=S.sessions.filter(s=>s.folderId===id).sort((a,b)=>b.id-a.id);
-  S.sid=list.length?list[0].id:null;
-  S.msgs=S.sid?list[0].msgs:[];
+  const match=list.length?list[0]:null;
+  S.sid=match?match.id:null;
+  S.msgs=match?match.msgs:[];
 }
 function pick(id){
   if(!S.folders.some(f=>f.id===id)){showToast('该文件夹已不在授权列表');return}
@@ -1017,7 +1023,7 @@ function openImage(pid,sid){showToast('演示预览不支持打开原图，请�
 function refreshFolder(id){
   const f=S.folders.find(x=>x.id===id);
   if(!f){showToast('该文件夹已不在授权列表');return}
-  showToast('演示预览：已刷新「'+f.name+'」，当前 '+f.n+' 个文件');
+  showToast('演示预览：已刷新「'+f.name+'」，当前 '+f.n+' 个文件','success');
 }
 // 该函数在真实模式会被适配层覆盖；演示态用本地状态模拟
 function doClearPending(){
@@ -1096,7 +1102,9 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       realFolders=await api.dirList();
       S.folders=realFolders.map(d=>({id:d.id,name:d.alias||base(d.path),n:0,path:d.path,enabled:d.enabled}));
       for(const f of S.folders){try{f.n=(await api.dirRead(f.path)).length}catch(e){f.n=0}}
-      S.cur=S.folders.length?S.folders[0].id:null;
+      // 保持当前选中的文件夹；若已失效则回到第一个，并同步其会话（新文件夹必须清空）
+      if(!S.folders.some(f=>f.id===S.cur))S.cur=S.folders.length?S.folders[0].id:null;
+      syncSessionToFolder(S.cur);
     }catch(e){S.folders=[]}
   }
   const _pickFolder=pickFolder, _removeF=removeF, _send=send, _execPlan=execPlan, _undo=undo, _doClearPending=doClearPending, _refreshFolder=refreshFolder, _moveImageTo=moveImageTo;
@@ -1123,7 +1131,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       const before=f.n;
       f.n=(files||[]).length;
       renderFolders();renderStatus();
-      showToast('「'+f.name+'」已刷新：'+(f.n>before?'新增 '+(f.n-before)+' 个文件，共 '+f.n+' 个':(f.n<before?'现有 '+f.n+' 个文件':'暂无新文件，仍是 '+f.n+' 个')));
+      showToast('「'+f.name+'」已刷新：'+(f.n>before?'新增 '+(f.n-before)+' 个文件，共 '+f.n+' 个':(f.n<before?'现有 '+f.n+' 个文件':'暂无新文件，仍是 '+f.n+' 个')),'success');
     }catch(e){
       if(btn)btn.classList.remove('spinning');
       showToast('刷新失败：'+(e.message||e));
@@ -1172,7 +1180,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       const d=await api.dirAdd();
       if(!d||d.canceled){b.disabled=false;b.textContent='选择并授权文件夹';return}
       if(d.error){$('privacyErr').style.display='block';$('privacyErr').textContent=d.error;b.disabled=false;b.textContent='选择并授权文件夹';return}
-      await loadRealFolders();S.cur=d.id;hidePrivacy();renderAll();S.picking=false;
+      await loadRealFolders();S.cur=d.id;syncSessionToFolder(d.id);hidePrivacy();renderAll();S.picking=false;
     }catch(e){showToast('授权失败，请重试');b.disabled=false;b.textContent='选择并授权文件夹';S.picking=false}
   };
   removeF=async function(id){
@@ -1180,7 +1188,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
     const wasLast=S.folders.length===1;
     try{await api.dirRemove(id)}catch(e){showToast('移除授权失败');return}
     S.folders=S.folders.filter(f=>f.id!==id);S.confirmDel=null;
-    if(S.cur===id&&S.folders.length){S.cur=S.folders[0].id}
+    if(S.cur===id&&S.folders.length){S.cur=S.folders[0].id;syncSessionToFolder(S.cur)}
     else if(!S.folders.length){S.cur=null;S.sid=null;S.msgs=[]}
     renderAll();
     if(wasLast){showToast('已移除最后一个授权文件夹，请重新授权后再整理');showPrivacy()}
@@ -1319,7 +1327,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       S.msgs.forEach(m=>{if(m.kind==='logs'&&!m.undone&&m.logs&&m.logs.some(l=>/待清理/.test(l.t)))m.cleared=true});
       await refreshPending();
       renderAll();
-      showToast('已永久删除 '+(r.removed||0)+' 个文件');
+      showToast('已永久删除 '+(r.removed||0)+' 个文件','success');
     }catch(e){
       $('clearMask').style.display='none';showToast('清空失败：'+(e.message||e));
     }finally{
