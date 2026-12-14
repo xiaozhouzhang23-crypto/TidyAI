@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { buildArchivePlan } = require('./archive.cjs');
 const { buildAutoNamePlan } = require('./folder-namer.cjs');
+const { buildImageClassifyPlan } = require('./image-classifier.cjs');
 
 // 归档场景：按课程分组 + 内容去重 + 只留最新版（全程 move，不删除）
 // 覆盖常见口语：删掉/去掉/清掉重复、保留最新版、保留最新的、只留一份 等。
@@ -23,6 +24,21 @@ function wantsArchive(text) {
 // 自动命名文件夹：读内容起文件夹名，但绝不改文件名
 function wantsAutoNaming(text) {
   return /自动命名|自动起名|根据内容.{0,6}(建|命名|起).{0,4}文件夹|按内容.{0,6}(建|命名|起).{0,4}文件夹|读内容.{0,6}(建|命名|起).{0,4}文件夹|智能分组|自动分组/.test(String(text || ''));
+}
+
+// 图片内容分类：按画面内容把图片分到 动物 / 珠宝玉石 / 其他图片。
+// 必须出现「分类/归类/识别/按内容」等信号，且与「把图片放进某文件夹」这种按类型归类区分开。
+function wantsImageClassify(text) {
+  const t = String(text || '');
+  const hasImage = /图片|照片|图像|相片|image|photo|pic/i.test(t);
+  if (!hasImage) return false;
+  // 明确说了识别画面/按内容分类 → 走内容识别
+  if (/识别|按内容|按画面|看图|内容分类|内容归类|画面/.test(t)) return true;
+  // 「把图片分类/归类」也算；但「把图片放进照片文件夹」这种指定了目标文件夹的是按类型汇总，不算
+  const explicitTarget = /(?:放进|放入|移到|移动到|归入|整理到|存到|建个|建一个|新建)\s*[^，。]{0,12}(?:文件夹|目录)/.test(t)
+    || /[「"『]([^」"』]{1,20})[」"』]\s*(?:文件夹|目录)/.test(t);
+  if (/分类|归类|分门别类|分开|分成|分组/.test(t) && !explicitTarget) return true;
+  return false;
 }
 
 // 改名必须显式声明：区分「命名文件夹」与「重命名文件」，两者不可混淆
@@ -185,11 +201,13 @@ function uniqueDst(dir, name) {
  * @param {string} rootDir 已授权沙箱目录
  * @returns {{plan:Array, summary:string, reasons:string[], decisions:object, parsed:object}}
  */
-function buildPlan(instruction, rootDir) {
+function buildPlan(instruction, rootDir, options) {
   // 归档意图优先：这是「按课程归档 + 重复只留最新版」的专用通道
   if (wantsArchive(instruction)) return buildArchivePlan(instruction, rootDir);
   // 自动命名文件夹：读内容起文件夹名，文件名保持原样
   if (wantsAutoNaming(instruction)) return buildAutoNamePlan(instruction, rootDir);
+  // 图片内容分类：本地 Vision 识别画面，归入 动物 / 珠宝玉石 / 其他图片
+  if (wantsImageClassify(instruction)) return buildImageClassifyPlan(instruction, rootDir, options || {});
 
   const parsed = parseInstruction(instruction);
   const entries = fs.readdirSync(rootDir, { withFileTypes: true });
@@ -267,4 +285,4 @@ function buildPlan(instruction, rootDir) {
   return { plan, summary, reasons, decisions, parsed };
 }
 
-module.exports = { buildPlan, categoryOf, parseInstruction, suggestName, suggestNameOptions, wantsArchive, wantsAutoNaming, wantsRename };
+module.exports = { buildPlan, categoryOf, parseInstruction, suggestName, suggestNameOptions, wantsArchive, wantsAutoNaming, wantsImageClassify, wantsRename };

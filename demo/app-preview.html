@@ -291,18 +291,21 @@ const DEFAULT_PHRASES=[
   '读内容自动命名文件夹，文件名保持原样',
   '把这些文件按内容重命名',
   '把图片和截图放进「照片」文件夹',
-  '挑出所有 PDF 放进「参考资料」文件夹'
+  '挑出所有 PDF 放进「参考资料」文件夹',
+  '把这些图片按内容分类'
 ];
 // 归档优先于删除：它只移动不删除，全部可撤销
 const ARCHIVE_RE=/归档|去重|按课程|(?:重复|多份|一样的|相同的|副本|同一份).{0,16}(?:删除|删掉|删去|清理|清掉|清除|移除|去掉|去除|保留|只留|留下|留着|留一个)|(?:删除|删掉|删去|清理|清掉|清除|移除|去掉|去除).{0,16}(?:重复|多份|一样的|相同的|副本|同一份)|(?:保留|只留|留下|留着).{0,10}(?:最新|新版|新的|最终版?|定稿|一份|一个)/;
 const AUTONAME_RE=/自动命名|自动起名|读内容.{0,6}(建|命名|起).{0,4}文件夹|智能分组|自动分组/;
 const DANGER_RE=/删除|清理|清掉|移除/;
+// 图片内容分类：按画面识别分到 动物/珠宝玉石/其他图片；与「把图片放进照片文件夹」明确区分
+const IMAGE_CLASSIFY_RE=(()=>{const hasImage=/图片|照片|图像|相片|image|photo|pic/i;return (t)=>{t=String(t||'');if(!hasImage.test(t))return /^(图片|照片)分类$/.test(t);if(/识别|按内容|按画面|看图|内容分类|内容归类|画面/.test(t))return true;const explicitTarget=/(?:放进|放入|移到|移动到|归入|整理到|存到|建个|建一个|新建)\s*[^，。]{0,12}(?:文件夹|目录)/.test(t)||/[「"『]([^」"』]{1,20})[」"』]\s*(?:文件夹|目录)/.test(t);return /分类|归类|分门别类|分开|分成|分组/.test(t)&&!explicitTarget}})();
 // 改名必须显式：只说「命名文件夹」不算，「按内容重命名/修改文件名」才算
 const SMART_RE=/按内容重命名|重命名文件|修改文件名|给文件.{0,4}改名/;
 const STEP_ICON={create_dir:'＋',rename:'✎',move:'→',delete:'⌫'};
 const STEP_TAG={create_dir:'新建',rename:'重命名',move:'移动',delete:'删除'};
-function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v2'));return Array.isArray(v)&&v.length?v:DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
-function savePhrases(){try{localStorage.setItem('tidyai_phrases_v2',JSON.stringify(S.phrases))}catch(e){}}
+function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v3'));return Array.isArray(v)&&v.length?v:DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
+function savePhrases(){try{localStorage.setItem('tidyai_phrases_v3',JSON.stringify(S.phrases))}catch(e){}}
 function loadRecords(){try{const v=JSON.parse(localStorage.getItem('tidyai_records'));return Array.isArray(v)?v:[]}catch(e){return []}}
 function saveRecords(){try{localStorage.setItem('tidyai_records',JSON.stringify(S.records))}catch(e){}}
 function loadFolders(){try{const v=JSON.parse(localStorage.getItem('tidyai_folders'));return Array.isArray(v)?v:[]}catch(e){return []}}
@@ -386,13 +389,22 @@ function makeRenameSteps(){
 }
 function makeSteps(inst){
   const autoname=AUTONAME_RE.test(inst);
-  const archive=!autoname&&ARCHIVE_RE.test(inst);
-  const danger=!archive&&!autoname&&DANGER_RE.test(inst);
+  const imagecls=!autoname&&IMAGE_CLASSIFY_RE(inst);
+  const archive=!autoname&&!imagecls&&ARCHIVE_RE.test(inst);
+  const danger=!archive&&!autoname&&!imagecls&&DANGER_RE.test(inst);
   const smart=SMART_RE.test(inst);
   const steps=[];
   // sel = 是否勾选执行；nameIdx = 采用第几个命名候选，二者必须分开
   const add=(o)=>{o.id=steps.length;o.nameIdx=o.nameIdx||0;o.sel=!o.danger;steps.push(o)};
-  if(autoname){
+  if(imagecls){
+    // 图片内容分类：本地识别画面，分到 动物 / 珠宝玉石 / 其他图片，文件名一律保持原样
+    add({action:'create_dir',title:'新建「动物」文件夹',detail:'本地识别到 4 张动物图片，按画面内容分类',arc:true,sel:true});
+    add({action:'create_dir',title:'新建「珠宝玉石」文件夹',detail:'本地识别到 4 张珠宝玉石图片，按画面内容分类',arc:true,sel:true});
+    add({action:'create_dir',title:'新建「其他图片」文件夹',detail:'其余 3 张无明确画面特征，归入此类',arc:true,sel:true});
+    add({action:'move',title:'移入「动物」：IMG_3262.JPG、IMG_9102.JPG',detail:'识别为 dog / cat · 文件名保持不变',arc:true,sel:true});
+    add({action:'move',title:'移入「珠宝玉石」：IMG_5974.jpg、quality_restoration_2026...JPEG',detail:'识别为 necklace / jewelry · 文件名保持不变',arc:true,sel:true});
+    add({action:'move',title:'移入「其他图片」：IMG_4419.jpeg、IMG_5982.jpg',detail:'画面特征不明确 · 文件名保持不变',arc:true,sel:true});
+  }else if(autoname){
     // 自动命名文件夹：读内容起文件夹名，文件名一律保持原样
     add({action:'create_dir',title:'新建「2023秋_数智编程课_期末复习」文件夹',detail:'读取 6 个文件的开头内容后自动命名',arc:true,opts:FOLDER_OPTS_A,sel:0,folderKey:'A'});
     add({action:'create_dir',title:'新建「2024春_数据结构_实验报告」文件夹',detail:'按共同语义聚类后自动命名',arc:true,opts:FOLDER_OPTS_B,sel:0,folderKey:'B'});

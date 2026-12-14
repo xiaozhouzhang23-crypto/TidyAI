@@ -43,6 +43,12 @@
       "db/schema.sql",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "resources/image-classify",
+        "to": "image-classify"
+      }
+    ],
     "mac": {
       "target": [
         "dmg"

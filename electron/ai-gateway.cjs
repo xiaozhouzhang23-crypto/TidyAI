@@ -1,5 +1,5 @@
 const fs = require('node:fs');
-const { buildPlan, wantsArchive, wantsAutoNaming } = require('./rules.cjs');
+const { buildPlan, wantsArchive, wantsAutoNaming, wantsImageClassify } = require('./rules.cjs');
 
 // ---------------------------------------------------------------
 // AI 网关：默认离线（本地规则）；若配置了兼容 OpenAI 的接口则尝试调用。
@@ -60,7 +60,7 @@ async function callLLM(instruction, context, options = {}) {
  *            summary:string, reasons:string[], decisions:object}}
  */
 async function planWithFallback(instruction, rootDir, options = {}) {
-  const local = buildPlan(instruction, rootDir);
+  const local = buildPlan(instruction, rootDir, options);
   const base = {
     summary: local.summary,
     reasons: local.reasons,
@@ -68,11 +68,12 @@ async function planWithFallback(instruction, rootDir, options = {}) {
     parsed: local.parsed,
     // 归档分组明细透传给界面，用于展示「课程 / 保留版 / 旧版」结构
     ...(local.archive ? { archive: local.archive } : {}),
-    ...(local.autoNaming ? { autoNaming: local.autoNaming } : {})
+    ...(local.autoNaming ? { autoNaming: local.autoNaming } : {}),
+    ...(local.imageClassify ? { imageClassify: local.imageClassify } : {})
   };
 
-  // 归档涉及版本取舍，属于高危语义：强制本地规则，不让模型决定删谁留谁（防幻觉）
-  if (wantsArchive(instruction) || wantsAutoNaming(instruction)) {
+  // 归档涉及版本取舍、自动命名、图片画面识别都属于专用能力：强制本地完成，不让模型参与（防幻觉、保隐私）
+  if (wantsArchive(instruction) || wantsAutoNaming(instruction) || wantsImageClassify(instruction)) {
     return { ...base, plan: local.plan, source: 'offline', notice: null };
   }
 
