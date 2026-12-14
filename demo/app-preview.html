@@ -203,6 +203,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .shield{display:inline-flex;align-items:center;gap:5px;background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:2px 9px;font-size:10px;margin-left:auto}
 .shield svg{width:12px;height:12px}
 @media(max-width:760px){.sidebar{width:190px}.thread,.composer,.note{padding-left:14px;padding-right:14px}}
+/* 真实 Electron 软件：用原生标题栏，隐藏 HTML 模拟窗口栏，铺满窗口 */
+html.electron-native,html.electron-native body{height:100%;margin:0;background:var(--bg)}
+html.electron-native .app{max-width:none;height:100vh;margin:0;border:none;border-radius:0}
+html.electron-native .titlebar{display:none}
 </style>
 <div class="app">
   <div class="titlebar">
@@ -854,6 +858,10 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
   if(typeof window==='undefined'||!window.tidyai)return; // 浏览器演示模式：原样保留
   const api=window.tidyai;
   window.__TIDYAI_REAL__=true;
+  // 真实软件里已有 Electron 原生标题栏（红黄绿按钮+标题），
+  // 隐藏 HTML 里画的模拟窗口栏，避免出现上下两层重复边框；
+  // 同时让应用铺满窗口、去掉预览态的居中外框。
+  document.documentElement.classList.add('electron-native');
   const base=n=>{const a=String(n||'').split(/[\\/]/);return a[a.length-1]||''};
   // 后端 plan 步骤 → 前端展示步骤。刻意不保留任何绝对路径，
   // 真实步骤仍存于 message.realPlan，执行时按索引取用，界面对象绝不携带路径。
