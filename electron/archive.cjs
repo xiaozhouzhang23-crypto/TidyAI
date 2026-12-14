@@ -1,0 +1,269 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+// ---------------------------------------------------------------
+// 课件归档模块：按课程分组 + SHA-256 内容去重 + 版本新旧判定。
+// 核心安全约束：全程只生成 create_dir / move，绝不生成 delete。
+// 旧版本「移到待清理文件夹」而不是删除，因此每一步都能被 action_logs 完整撤销。
+// ---------------------------------------------------------------
+
+const COURSES = [
+  { name: '数智编程', re: /数智编程|数智技术基础/i },
+  { name: '数据结构', re: /数据结构/i },
+  { name: '高等数学', re: /高等数学|高数/i },
+  { name: '线性代数', re: /线性代数|线代/i },
+  { name: '操作系统', re: /操作系统/i },
+  { name: '计算机网络', re: /计算机网络|计网/i },
+  { name: '大学英语', re: /大学英语|英语/i },
+  { name: '数据库系统', re: /数据库(系统|原理)?/i },
+  { name: '编译原理', re: /编译原理/i }
+];
+
+const SEASON = { 春: 1, 夏: 2, 秋: 3, 冬: 4 };
+const PENDING_DIR = '待清理';
+
+// 课程识别：文件名优先，内容片段兜底
+function courseOf(fileName, content = '') {
+  const text = `${fileName}\n${String(content || '').slice(0, 512)}`;
+  for (const c of COURSES) if (c.re.test(text)) return c.name;
+  return null;
+}
+
+// 分块哈希，避免大文件一次性读入内存
+function sha256(file) {
+  const hash = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  const buf = Buffer.alloc(64 * 1024);
+  try {
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) hash.update(buf.subarray(0, n));
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+function readSnippet(file, maxBytes = 4096) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(maxBytes);
+    const n = fs.readSync(fd, buf, 0, maxBytes, 0);
+    fs.closeSync(fd);
+    return buf.subarray(0, n).toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
+// 归一化「同一份课件的不同版本」：剥掉版本号/final/学期/副本等标记
+function canonicalKey(name) {
+  const ext = path.extname(name).toLowerCase();
+  const base = path.basename(name, ext)
+    .replace(/[\s_\-]*(?:v\s*\d+|第\s*\d+\s*版|final|最终版?|定稿|完稿|最新版|终版|副本|copy|\(\d+\)|20\d{2}\s*[春夏秋冬]|20\d{2}[-年.]\d{1,2})[\s_\-]*/gi, '')
+    .replace(/[\s_\-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+  return { key: base, ext };
+}
+
+// 版本打分：final > 学期/日期 > 版本号 > 修改时间
+function versionScore(name, mtimeMs) {
+  let score = 0;
+  if (/final|最终|定稿|完稿|最新版|终版/i.test(name)) score += 10000000;
+
+  const term = name.match(/(20\d{2})\s*([春夏秋冬])/);
+  const date = name.match(/(20\d{2})[-年.](\d{1,2})/);
+  if (term) score += ((Number(term[1]) - 2000) * 100 + SEASON[term[2]]) * 1000;
+  else if (date) score += ((Number(date[1]) - 2000) * 100 + Number(date[2])) * 1000;
+
+  const ver = name.match(/(?:^|[^a-z0-9])v\s*(\d+)/i) || name.match(/第\s*(\d+)\s*版/);
+  if (ver) score += Math.min(99, Number(ver[1])) * 10000;
+
+  score += Math.floor(mtimeMs / 60000) % 10000;
+  return score;
+}
+
+function versionReason(name) {
+  if (/final|最终|定稿|完稿|最新版|终版/i.test(name)) return '带定稿标记';
+  const ver = name.match(/(?:^|[^a-z0-9])v\s*(\d+)/i) || name.match(/第\s*(\d+)\s*版/);
+  if (ver) return `版本号 v${ver[1]}`;
+  const term = name.match(/(20\d{2})\s*([春夏秋冬])/);
+  if (term) return `${term[1]} ${term[2]}学期`;
+  return '修改时间更新';
+}
+
+function uniqueDst(dir, name) {
+  let candidate = path.join(dir, name);
+  if (!fs.existsSync(candidate)) return candidate;
+  const ext = path.extname(name);
+  const base = path.basename(name, ext);
+  let i = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${base}(${i})${ext}`);
+    i += 1;
+  }
+  return candidate;
+}
+
+/**
+ * 生成「按课程归档 + 重复只留最新版」计划。
+ * @returns {{plan:Array, summary:string, reasons:string[], decisions:object,
+ *            parsed:object, archive:object}}
+ */
+function buildArchivePlan(instruction, rootDir) {
+  const entries = fs.readdirSync(rootDir, { withFileTypes: true });
+  const metas = entries.filter((e) => e.isFile()).map((e) => {
+    const full = path.join(rootDir, e.name);
+    const stat = fs.statSync(full);
+    const content = readSnippet(full);
+    const { key, ext } = canonicalKey(e.name);
+    return {
+      name: e.name, full, ext, key,
+      course: courseOf(e.name, content),
+      hash: sha256(full),
+      score: versionScore(e.name, stat.mtimeMs),
+      mtimeMs: stat.mtimeMs
+    };
+  });
+
+  const keep = new Set();
+  const drop = new Map();
+
+  // 在一组候选里选出最新版保留，其余判定为旧版/副本
+  function resolve(items, reasonOf) {
+    const candidates = items.filter((m) => !drop.has(m.full));
+    if (candidates.length < 2) return;
+    const sorted = candidates.slice().sort((a, b) =>
+      b.score - a.score || b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name)
+    );
+    const keeper = sorted[0];
+    keep.add(keeper.full);
+    for (const item of sorted.slice(1)) {
+      if (!keep.has(item.full)) drop.set(item.full, reasonOf(keeper, item));
+    }
+  }
+
+  // 第一层：同一课程 + 同一归一化名 → 同课件的不同版本
+  const byVersion = new Map();
+  for (const m of metas) {
+    if (!m.key || m.key.length < 2) continue;
+    const k = `${m.course || '未分类'}|${m.key}|${m.ext}`;
+    if (!byVersion.has(k)) byVersion.set(k, []);
+    byVersion.get(k).push(m);
+  }
+  for (const items of byVersion.values()) {
+    if (items.length < 2) continue;
+    // 无课程名时更保守：要么内容哈希一致，要么归一化名足够长，避免误判
+    const sameHash = items.every((m) => m.hash === items[0].hash);
+    if (!items[0].course && !sameHash && items[0].key.length < 4) continue;
+    resolve(items, (keeper, item) =>
+      sameHash
+        ? `与「${keeper.name}」内容完全相同`
+        : `与「${keeper.name}」是同一份课件的不同版本，保留${versionReason(keeper.name)}的版本`
+    );
+  }
+
+  // 第二层：跨组的内容完全副本（哈希相同即为重复）
+  const byHash = new Map();
+  for (const m of metas) {
+    if (!byHash.has(m.hash)) byHash.set(m.hash, []);
+    byHash.get(m.hash).push(m);
+  }
+  for (const items of byHash.values()) {
+    resolve(items, (keeper) => `与「${keeper.name}」内容完全相同`);
+  }
+
+  // ---------------- 生成计划：先建目录，再移动 ----------------
+  const plan = [];
+  const reasons = [];
+  const keepers = metas.filter((m) => keep.has(m.full));
+  const duplicates = metas.filter((m) => drop.has(m.full));
+  const courseDirs = [...new Set(keepers.filter((m) => m.course).map((m) => m.course))];
+
+  for (const course of courseDirs) {
+    const dir = path.join(rootDir, course);
+    if (!fs.existsSync(dir)) {
+      plan.push({ action: 'create_dir', path: dir, reason: `新建「${course}」课程文件夹` });
+      reasons.push(`按课程归档：新建「${course}」文件夹`);
+    }
+  }
+  if (duplicates.length) {
+    const pending = path.join(rootDir, PENDING_DIR);
+    if (!fs.existsSync(pending)) {
+      plan.push({ action: 'create_dir', path: pending, reason: `新建「${PENDING_DIR}」文件夹` });
+      reasons.push(`为旧版本建立「${PENDING_DIR}」区（不删除，随时可撤销）`);
+    }
+  }
+
+  for (const m of keepers) {
+    if (!m.course) continue;
+    plan.push({
+      action: 'move', src: m.full,
+      dst: uniqueDst(path.join(rootDir, m.course), m.name),
+      reason: `最新版「${m.name}」归入「${m.course}」`
+    });
+  }
+  for (const m of duplicates) {
+    plan.push({
+      action: 'move', src: m.full,
+      dst: uniqueDst(path.join(rootDir, PENDING_DIR), m.name),
+      reason: drop.get(m.full)
+    });
+  }
+
+  // 供界面展示的分组明细
+  const groups = [...byVersion.entries()].map(([k, items]) => {
+    const keeper = items.find((m) => keep.has(m.full));
+    const dups = items.filter((m) => drop.has(m.full));
+    if (!keeper && !dups.length) return null;
+    return {
+      course: items[0].course || '未分类',
+      title: items[0].key || items[0].name,
+      keeper: keeper ? keeper.name : null,
+      duplicates: dups.map((m) => ({ name: m.name, reason: drop.get(m.full) }))
+    };
+  }).filter(Boolean);
+
+  const summary = metas.length
+    ? `扫描到 ${metas.length} 个文件，按 ${courseDirs.length} 门课程归档；${duplicates.length} 个旧版/重复文件移入「${PENDING_DIR}」（不删除，可撤销）`
+    : '沙箱内没有文件，计划为空';
+
+  const decisions = {
+    codeDecides: [
+      '文件名与内容关键词识别课程并按课程建文件夹',
+      'SHA-256 内容哈希判定真重复，版本号/final/学期/修改时间判定最新版',
+      '旧版本一律移入「待清理」而非物理删除，全部步骤可逆序撤销'
+    ],
+    modelDecides: [
+      '归档场景强制使用本地规则，不调用模型，避免幻觉导致误判版本'
+    ],
+    stopWhen: [
+      '所有归档步骤执行完毕即结束；单步失败不中断后续步骤',
+      '用户可随时点击「撤销上一次整理」把文件恢复到原位置'
+    ]
+  };
+
+  return {
+    plan,
+    summary,
+    reasons,
+    decisions,
+    parsed: {
+      text: String(instruction || ''), archiveMode: true,
+      target: null, filter: null, renameByContent: false, deleteRequested: false
+    },
+    archive: {
+      groups,
+      pendingDir: PENDING_DIR,
+      kept: keepers.length,
+      movedToPending: duplicates.length,
+      courseCount: courseDirs.length
+    }
+  };
+}
+
+module.exports = {
+  buildArchivePlan, courseOf, sha256, canonicalKey,
+  versionScore, versionReason, PENDING_DIR
+};

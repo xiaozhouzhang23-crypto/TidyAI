@@ -8,3 +8,4 @@ release/
 .data/
 *.db
 privacy.json
+demo/window_demo.py

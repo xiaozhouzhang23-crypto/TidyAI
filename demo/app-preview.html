@@ -1,0 +1,1033 @@
+<style>
+:root{
+  --bg:#ffffff;--side:#f7f8fa;--ink:#1a1d24;--ink2:#6b7280;--ink3:#9aa1ad;
+  --line:#e8eaf0;--line2:#f0f1f5;--brand:#4f6ef7;--brand-soft:#eef1ff;
+  --ok:#16a34a;--ok-soft:#eaf7ee;--warn:#d97706;--warn-soft:#fff6e6;
+  --danger:#dc2626;--danger-soft:#fdecec;--user:#f4f5f7;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#e9ebf1;color:var(--ink);font-size:13px;line-height:1.65;-webkit-font-smoothing:antialiased}
+.app{position:relative;max-width:1200px;height:720px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;border:1px solid var(--line);overflow:hidden}
+.titlebar{height:38px;background:var(--side);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 15px;gap:13px;flex-shrink:0}
+.traffic{display:flex;gap:7px}.traffic i{width:11px;height:11px;border-radius:50%;display:block}.traffic i:nth-child(1){background:#ff5f57}.traffic i:nth-child(2){background:#febc2e}.traffic i:nth-child(3){background:#28c840}
+.title{flex:1;text-align:center;color:var(--ink3);font-size:11px;padding-right:50px}
+.shell{display:flex;flex:1;min-height:0}
+.sidebar{width:250px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;flex-shrink:0}
+.brand{height:56px;display:flex;align-items:center;gap:9px;padding:0 18px}
+.logo{width:26px;height:26px;background:var(--brand);border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand b{font-size:14px;font-weight:600}.brand span{font-size:10px;color:var(--ink3);display:block;margin-top:-3px}
+.newbtn{margin:2px 12px 10px;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:9px 12px;font-size:12px;cursor:pointer;color:var(--ink);display:flex;align-items:center;gap:8px}
+.newbtn:hover{border-color:var(--brand);color:var(--brand)}
+.navbtn{margin:0 12px 14px;border:1px solid transparent;border-radius:9px;padding:9px 12px;font-size:12px;cursor:pointer;color:var(--ink2);display:flex;align-items:center;gap:8px}
+.navbtn:hover{background:var(--line2)}
+.navbtn.active{background:var(--brand-soft);color:var(--brand);font-weight:500}
+.sec{padding:0 18px;margin-bottom:7px;font-size:10px;color:var(--ink3);letter-spacing:.5px}
+.folders{padding:0 8px;flex:1;overflow:auto}
+.folder{display:flex;align-items:center;gap:9px;height:37px;padding:0 9px;border-radius:8px;cursor:pointer;color:var(--ink2);margin-bottom:2px;user-select:none}
+.folder:hover{background:var(--line2)}.folder.active{background:var(--brand-soft);color:var(--brand);font-weight:500}
+.folder svg{width:15px;height:15px;flex-shrink:0}
+.fname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.fcount{font-size:10px;color:var(--ink3);background:var(--bg);border-radius:10px;padding:1px 6px}
+.folder.active .fcount{background:var(--bg)}
+.del{display:none;border:0;background:transparent;color:var(--ink3);cursor:pointer;font-size:15px;line-height:1;padding:0 2px}
+.folder:hover .del{display:block}.del:hover{color:var(--danger)}
+.confirm{background:var(--danger-soft);border-radius:8px;padding:9px 10px;margin-bottom:2px}
+.confirm p{font-size:11px;color:var(--danger);margin-bottom:7px}
+.confirm .btns{display:flex;gap:6px}
+.confirm .btns button{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 0;font:inherit;font-size:11px;cursor:pointer;color:var(--ink2)}
+.confirm .btns button.yes{background:var(--danger);border-color:var(--danger);color:#fff}
+.addfolder{margin:6px 12px 0;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--ink2);cursor:pointer;text-align:center}
+.addfolder:hover{border-color:var(--brand);color:var(--brand)}
+.side-foot{padding:13px 18px;border-top:1px solid var(--line);font-size:10px;color:var(--ink3)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.statusbar{height:42px;border-bottom:1px solid var(--line2);display:flex;align-items:center;padding:0 22px;gap:7px;font-size:11px;color:var(--ink2);flex-shrink:0}
+.statusbar svg{width:13px;height:13px;color:var(--brand)}
+.statusbar .sep{color:var(--line)}
+.statusbar .pill{margin-left:auto;background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:2px 9px;font-size:10px}
+.sbtn{margin-left:9px;border:1px solid #c9d3ff;background:var(--brand-soft);color:var(--brand);border-radius:12px;padding:4px 11px;font:inherit;font-size:10px;font-weight:500;cursor:pointer}
+.sbtn:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
+.chat{flex:1;overflow:auto;padding:22px 0 12px}
+.thread{max-width:720px;margin:0 auto;padding:0 24px;display:flex;flex-direction:column;gap:22px}
+.msg{display:flex;gap:12px;align-items:flex-start}
+.msg.ai .avatar{width:26px;height:26px;border-radius:7px;background:var(--brand);flex-shrink:0;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.msg.ai .body{flex:1;min-width:0}
+.mname{font-size:11px;color:var(--ink3);margin-bottom:3px}
+.mtext{font-size:13px;color:var(--ink);line-height:1.75}
+.msg.user{justify-content:flex-end}
+.msg.user .bubble{background:var(--user);border-radius:12px 12px 3px 12px;padding:9px 14px;max-width:80%;font-size:13px;line-height:1.65}
+.plan-card{margin-top:10px;border:1px solid var(--line);border-radius:11px;padding:13px 15px;background:var(--bg)}
+.plan-card .ph{font-size:12px;color:var(--ink2);margin-bottom:10px;font-weight:500}
+.tree{border-left:1px solid var(--line);margin-left:6px;padding-left:14px;display:flex;flex-direction:column;gap:11px}
+.tree-node{position:relative}
+.tree-node:before{content:"";position:absolute;left:-18px;top:9px;width:8px;height:1px;background:var(--line)}
+.tree-node .tn-head{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px}
+.tree-node .tn-head input{accent-color:var(--brand);width:13px;height:13px;cursor:pointer;margin:0}
+.tn-ic{width:17px;height:17px;border-radius:5px;background:var(--brand-soft);color:var(--brand);font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tn-title{flex:1;min-width:0}
+.tag{font-size:10px;padding:1px 7px;border-radius:9px;background:var(--line2);color:var(--ink2);white-space:nowrap}
+.tag.rename{background:var(--brand-soft);color:var(--brand)}
+.tag.delete{background:var(--danger-soft);color:var(--danger)}
+.tn-detail{font-size:11px;color:var(--ink3);margin:3px 0 0 38px}
+.rename-box{margin:6px 0 0 38px;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fafbff}
+.rn-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px}
+.rn-old{color:var(--ink3);text-decoration:line-through}
+.rn-arrow{color:var(--brand)}
+.rn-new{color:var(--ink);font-weight:500}
+.rn-reason{font-size:10px;color:var(--ink2);margin-top:5px;line-height:1.5}
+/* 文件与文件夹共用：命名选项统一为紧凑下拉选择器 */
+.name-pick{margin:7px 0 0 38px;border:1px solid var(--line2);border-radius:9px;padding:8px 9px;background:#fafbff}
+.np-title{font-size:10px;color:var(--ink3);margin-bottom:6px}
+.np-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.np-reason{font-size:10px;color:var(--ink3);margin-top:5px;line-height:1.45}
+/* 批量重命名：默认收起为一条主计划，展开后逐项微调 */
+.rename-group .rng-head{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;padding:2px 0}
+.rename-group .rng-check{display:flex;align-items:center;cursor:pointer}
+.rename-group .rng-check input{accent-color:var(--brand);width:13px;height:13px;cursor:pointer;margin:0}
+.rename-group .rng-count{font-size:10px;color:var(--ink3);white-space:nowrap}
+.rename-group .rng-caret{font-size:12px;color:var(--ink3);width:12px;text-align:center}
+.rename-group .rng-hint{margin:4px 0 0 38px;font-size:10px;color:var(--ink3)}
+.rename-group .rng-list{margin:8px 0 0 38px;max-height:260px;overflow-y:auto;border:1px solid var(--line2);border-radius:9px;background:#fafbff;scrollbar-width:thin}
+.rng-row{padding:8px 10px;border-bottom:1px solid var(--line2)}
+.rng-row:last-child{border-bottom:0}
+.rng-row.off{opacity:.5}
+.rng-row-main{display:flex;align-items:flex-start;gap:8px}
+.rng-row input[type=checkbox]{accent-color:var(--brand);width:13px;height:13px;cursor:pointer;margin:3px 0 0}
+.rng-info{flex:1;min-width:0}
+.rng-names{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;line-height:1.5}
+.rng-reason{font-size:9px;color:var(--ink3);margin-top:2px;line-height:1.45}
+.name-select{max-width:230px;flex:0 1 230px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:10.5px;padding:4px 7px;outline:0;cursor:pointer}
+.name-select:focus{border-color:var(--brand)}
+/* 自定义命名输入：文件与文件夹共用 */
+.rng-custom{margin:6px 0 0 0}
+.custom-input{width:100%;max-width:420px;border:1px solid var(--line);border-radius:7px;padding:5px 9px;font:inherit;font-size:11px;color:var(--ink);background:var(--bg);outline:0}
+.custom-input::placeholder{color:var(--ink3)}
+.custom-input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(79,110,247,.08)}
+.custom-input.shake{border-color:var(--danger);animation:sh .35s}
+.tree-node.danger .tn-title,.tree-node.danger .tn-ic{color:var(--danger)}
+.tree-node.danger .tn-ic{background:var(--danger-soft)}
+.danger-box{margin-top:12px;border:1px solid #f3b9b9;background:var(--danger-soft);border-radius:9px;padding:10px 12px}
+.db-title{font-size:12px;color:var(--danger);font-weight:600;margin-bottom:4px}
+.db-text{font-size:11px;color:#8f3333;line-height:1.6;margin-bottom:8px}
+.danger-box input{width:100%;border:1px solid #e79a9a;border-radius:7px;padding:6px 9px;font:inherit;font-size:12px;outline:0;background:#fff}
+.danger-box input:focus{border-color:var(--danger);box-shadow:0 0 0 3px rgba(220,38,38,.08)}
+.danger-box input.shake{border-color:var(--danger);animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.plan-actions{margin-top:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.mini{font-size:11px;color:var(--ink3)}
+.btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 13px;font:inherit;font-size:11px;cursor:pointer}
+.btn:hover{border-color:var(--ink3)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500}
+.btn.primary:hover{opacity:.92}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.plan-rejected{margin-top:11px;font-size:11px;color:var(--ink3)}
+.loglist{list-style:none;margin-top:9px;display:flex;flex-direction:column;gap:1px}
+.loglist li{display:flex;gap:9px;align-items:flex-start;padding:6px 8px;border-radius:7px;font-size:12px}
+.loglist .ic{width:15px;height:15px;border-radius:50%;color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;font-weight:500}
+.loglist .ok .ic{background:var(--ok)}.loglist .warn .ic{background:var(--danger)}.loglist .undo .ic{background:var(--ink3)}
+.loglist .warn{background:var(--danger-soft);color:var(--danger)}
+.loglist .warn .sub{font-size:11px;color:var(--ink2);display:block;margin-top:1px}
+.sumline{margin-top:10px;font-size:11px;color:var(--ink2);display:flex;align-items:center;gap:12px}
+.sumline b{color:var(--ink);font-weight:600}
+.notice{background:var(--warn-soft);color:var(--warn);border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:8px}
+.folder-tip{display:flex;align-items:center;gap:7px;background:var(--brand-soft);color:var(--brand);border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:8px}
+.folder-tip svg{flex-shrink:0}
+.loglist li.pending{opacity:.55}
+.empty{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 24px}
+.empty .ei{width:52px;height:52px;border-radius:14px;background:var(--brand-soft);display:flex;align-items:center;justify-content:center;margin-bottom:16px}
+.empty h2{font-size:17px;font-weight:600;margin-bottom:7px}
+.empty p{font-size:12px;color:var(--ink2);margin-bottom:18px}
+.sug-scroll{display:flex;flex-direction:column;gap:8px;max-height:224px;overflow-y:auto;width:100%;padding:4px 2px 10px;scrollbar-width:thin}
+.sug-card{flex:none;width:100%;border:1px solid var(--line);border-radius:11px;padding:11px 12px;background:var(--bg);text-align:left;position:relative;cursor:pointer;min-height:58px}
+.sug-card:hover{border-color:var(--brand)}
+.sug-card .st{font-size:12px;color:var(--ink);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sug-card .sa{position:absolute;top:5px;right:5px;display:none;gap:3px}
+.sug-card:hover .sa{display:flex}
+.sug-card .sa button{border:0;background:var(--line2);color:var(--ink2);border-radius:5px;width:18px;height:18px;cursor:pointer;font-size:11px;line-height:1;padding:0}
+.sug-card .sa button:hover{background:var(--brand-soft);color:var(--brand)}
+.sug-add{flex:none;width:100%;min-height:44px;border:1px dashed var(--line);border-radius:11px;color:var(--ink2);font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center}
+.sug-add:hover{border-color:var(--brand);color:var(--brand)}
+.sug-edit-input{width:100%;border:1px solid var(--brand);border-radius:8px;padding:7px;font:inherit;font-size:12px;outline:0;resize:none;line-height:1.45}
+.composer-wrap{flex-shrink:0;padding:8px 24px 14px;background:var(--bg)}
+.composer{max-width:720px;margin:0 auto;border:1px solid var(--line);border-radius:14px;padding:9px 10px 9px 10px;display:flex;align-items:flex-end;gap:10px;position:relative}
+.composer:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+/* ➕ 旁的常用指令浮层 */
+.phrase-pop{position:absolute;left:0;bottom:calc(100% + 10px);width:min(360px,calc(100vw - 60px));max-height:340px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 40px rgba(17,20,28,.16);padding:12px;z-index:40;scrollbar-width:thin}
+.pp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.pp-title{font-size:12px;font-weight:600}
+.pp-close{border:0;background:transparent;color:var(--ink3);font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
+.pp-close:hover{color:var(--ink)}
+.phrase-pop .sug-scroll{max-height:250px}
+.pp-foot{border-top:1px solid var(--line2);margin-top:9px;padding-top:8px}
+.pp-new{width:100%;border:1px dashed var(--line);border-radius:9px;background:transparent;color:var(--ink2);font:inherit;font-size:11.5px;padding:7px;cursor:pointer}
+.pp-new:hover{border-color:var(--brand);color:var(--brand)}
+.addbtn{width:30px;height:30px;border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:9px;font:inherit;font-size:19px;line-height:1;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0}
+.addbtn:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+.session-sep{max-width:720px;margin:0 auto;padding:16px 24px 0;display:flex;align-items:center;gap:10px;color:var(--ink3);font-size:10px}
+.session-sep:before,.session-sep:after{content:"";height:1px;background:var(--line);flex:1}
+.session-sep button{border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:12px;padding:2px 9px;font:inherit;font-size:10px;cursor:pointer;white-space:nowrap}
+.session-sep button:hover{border-color:var(--brand);color:var(--brand)}
+.thread.past{opacity:.82}
+.composer textarea{flex:1;border:0;outline:0;resize:none;font:inherit;font-size:13px;line-height:1.5;max-height:110px;min-height:24px;background:transparent;color:var(--ink);padding:3px 0}
+.composer textarea::placeholder{color:var(--ink3)}
+.send{width:30px;height:30px;border-radius:9px;background:var(--ink);color:#fff;border:0;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.send:disabled{background:var(--line);cursor:not-allowed}
+.note{max-width:720px;margin:7px auto 0;text-align:center;font-size:10px;color:var(--ink3)}
+.rec{max-width:720px;margin:0 auto;padding:0 24px;display:flex;flex-direction:column;gap:10px}
+.rec-item{border:1px solid var(--line);border-radius:11px;padding:13px 15px;background:var(--bg)}
+.rec-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rec-inst{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.rec-meta{font-size:11px;color:var(--ink3);margin-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rec-status{font-size:10px;padding:2px 9px;border-radius:12px;white-space:nowrap}
+.rec-status.done{background:var(--ok-soft);color:var(--ok)}
+.rec-status.undone{background:var(--line2);color:var(--ink2)}
+.rec-act{margin-top:9px}.rec-act .btn{padding:4px 11px}
+/* —— 首次启动隐私授权 Modal —— */
+/* 显眼的错误提示条：任何无法继续的操作都给出明确原因 */
+.toast{position:absolute;top:50px;left:50%;transform:translate(-50%,-12px);z-index:80;display:flex;align-items:center;gap:9px;max-width:80%;background:#dc2626;color:#fff;border-radius:10px;padding:10px 16px;font-size:12.5px;font-weight:500;line-height:1.5;box-shadow:0 10px 30px rgba(220,38,38,.3);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast .ti{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.mask{position:absolute;inset:0;background:rgba(17,20,28,.45);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{width:430px;max-width:calc(100% - 40px);background:var(--bg);border-radius:16px;padding:26px 28px 24px;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.modal .mico{width:48px;height:48px;border-radius:13px;background:var(--ok-soft);display:flex;align-items:center;justify-content:center;margin-bottom:16px}
+.modal .mico svg{width:26px;height:26px;color:var(--ok)}
+.modal h3{font-size:17px;font-weight:600;margin-bottom:10px}
+.modal .mlead{font-size:12.5px;color:var(--ink2);line-height:1.8;margin-bottom:16px}
+.modal .points{list-style:none;display:flex;flex-direction:column;gap:9px;margin-bottom:20px}
+.modal .points li{display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--ink2)}
+.modal .points li b{color:var(--ok);font-weight:400;flex-shrink:0;line-height:1.5}
+.merr{background:var(--danger-soft);color:var(--danger);border-radius:8px;padding:8px 11px;font-size:11.5px;margin-bottom:14px}
+.mbtn{width:100%;border:0;background:var(--brand);color:#fff;border-radius:10px;padding:11px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px}
+.mbtn:hover{opacity:.92}.mbtn:disabled{opacity:.6;cursor:wait}
+.msub{width:100%;border:0;background:transparent;color:var(--ink3);font:inherit;font-size:11px;cursor:pointer;margin-top:11px;padding:4px}
+.msub:hover{color:var(--ink2)}
+.shield{display:inline-flex;align-items:center;gap:5px;background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:2px 9px;font-size:10px;margin-left:auto}
+.shield svg{width:12px;height:12px}
+@media(max-width:760px){.sidebar{width:190px}.thread,.composer,.note{padding-left:14px;padding-right:14px}}
+</style>
+<div class="app">
+  <div class="titlebar">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="title">TidyAI 智能整理师</div>
+  </div>
+  <div id="toast" class="toast" role="alert"></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2"/></svg></div>
+        <div><b>TidyAI</b><span>智能整理师</span></div>
+      </div>
+      <div class="navbtn" id="navRecords" onclick="showRecords()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>整理记录</div>
+      <div class="sec">工作区</div>
+      <div class="folders" id="folders"></div>
+      <div class="addfolder" onclick="addFolder()">+ 添加文件夹</div>
+      <div class="side-foot">文件仅在本机处理，不会上传</div>
+    </aside>
+    <main class="main">
+      <div class="statusbar" id="statusbar"></div>
+      <div class="chat" id="chat"></div>
+      <div class="composer-wrap">
+        <div class="composer">
+          <button class="addbtn" id="newBtn" onclick="togglePhrasePop(event)" title="常用指令">+</button>
+          <div class="phrase-pop" id="phrasePop" style="display:none" onclick="event.stopPropagation()"></div>
+          <textarea id="inp" rows="1" placeholder="告诉 TidyAI 你想整理什么…" onkeydown="onKey(event)"></textarea>
+          <button class="send" id="sendBtn" onclick="send()" title="发送"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+        <div class="note">纯本地运行，无需登录 · 整理前先给方案，确认后执行 · 所有操作可撤销</div>
+      </div>
+    </main>
+  </div>
+  <div id="privacyMask" class="mask" style="display:none">
+    <div class="modal">
+      <div class="mico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <h3>隐私与安全声明</h3>
+      <p class="mlead">所有文件操作均在本地完成，AI 仅用于生成整理建议，绝不读取未授权内容。</p>
+      <ul class="points">
+        <li><b>✓</b><span>TidyAI 仅能访问你主动授权的文件夹，未授权目录完全不可见。</span></li>
+        <li><b>✓</b><span>整理方案会先展示给你确认，批准之前不会改动任何文件。</span></li>
+        <li><b>✓</b><span>所有状态保存在本机数据库，不联网、不上传任何文件。</span></li>
+      </ul>
+      <div id="privacyErr" class="merr" style="display:none">未授权文件夹，无法开始整理</div>
+      <button class="mbtn" id="pickBtn" onclick="pickFolder()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>选择并授权文件夹</button>
+      <button class="msub" onclick="cancelPick()">暂不授权，取消</button>
+    </div>
+  </div>
+</div>
+<script>
+const ICO_FOLDER='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const ICO_PIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const ICO_LOGO='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2"/></svg>';
+const ICO_SHIELD='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>';
+const CANDIDATES=['下载','桌面','文档','项目资料'];
+const DEFAULT_PHRASES=[
+  '把下载里的文件按内容重命名，整理到「学习资料」文件夹',
+  '读内容自动命名文件夹，帮我把这些文件分好类',
+  '把课件按课程归档，重复的只留最新版',
+  '挑出所有 PDF 放进「参考资料」文件夹',
+  '把图片和截图整理到「照片归档」文件夹'
+];
+// 归档优先于删除：它只移动不删除，全部可撤销
+const ARCHIVE_RE=/归档|去重|按课程|只留.{0,4}(最新|新版)|只保留.{0,4}(最新|新版)|(清理|删除|移除).{0,12}重复|重复.{0,12}(清理|删除|移除)/;
+const AUTONAME_RE=/自动命名|自动起名|读内容.{0,6}(建|命名|起).{0,4}文件夹|智能分组|自动分组/;
+const DANGER_RE=/删除|清理|清掉|移除/;
+// 改名必须显式：只说「命名文件夹」不算，「按内容重命名/修改文件名」才算
+const SMART_RE=/按内容重命名|重命名文件|修改文件名|给文件.{0,4}改名/;
+const STEP_ICON={create_dir:'＋',rename:'✎',move:'→',delete:'⌫'};
+const STEP_TAG={create_dir:'新建',rename:'重命名',move:'移动',delete:'删除'};
+function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases'));return Array.isArray(v)&&v.length?v:DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
+function savePhrases(){try{localStorage.setItem('tidyai_phrases',JSON.stringify(S.phrases))}catch(e){}}
+function loadRecords(){try{const v=JSON.parse(localStorage.getItem('tidyai_records'));return Array.isArray(v)?v:[]}catch(e){return []}}
+function saveRecords(){try{localStorage.setItem('tidyai_records',JSON.stringify(S.records))}catch(e){}}
+function loadFolders(){try{const v=JSON.parse(localStorage.getItem('tidyai_folders'));return Array.isArray(v)?v:[]}catch(e){return []}}
+function saveFolders(){try{localStorage.setItem('tidyai_folders',JSON.stringify(S.folders))}catch(e){}}
+// 会话历史：每个文件夹下的每次整理都保留，可上滑找回
+function loadSessions(){try{const v=JSON.parse(localStorage.getItem('tidyai_sessions'));return Array.isArray(v)?v.filter(s=>s&&Array.isArray(s.msgs)):[]}catch(e){return []}}
+function saveSessions(){try{localStorage.setItem('tidyai_sessions',JSON.stringify(S.sessions))}catch(e){}}
+// 纯本地单机应用：无任何注册/登录，首次启动靠本地标记判断是否需要隐私授权引导
+let S={folders:loadFolders(),cur:null,msgs:[],sessions:loadSessions(),sid:null,busy:false,seq:1,phrases:loadPhrases(),editing:null,phraseOpen:false,confirmDel:null,view:'chat',records:loadRecords()};
+// 恢复历史后避免消息 id 与旧会话撞号
+S.sessions.forEach(s=>{
+  if(typeof s.id==='number')S.seq=Math.max(S.seq,s.id+1);
+  s.msgs.forEach(m=>{if(typeof m.id==='number')S.seq=Math.max(S.seq,m.id+1)});
+});
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+let toastTimer=null;
+function showToast(text){
+  const t=$('toast');if(!t)return;
+  t.innerHTML='<span class="ti">!</span><span>'+esc(text)+'</span>';
+  t.classList.add('on');
+  if(toastTimer)clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('on'),3200);
+}
+function curFolder(){return S.folders.find(f=>f.id===S.cur)}
+
+// 依据指令生成「执行计划清单」：每步可勾选，删除标注为高危
+// 命名候选（与核心 suggestNameOptions / nameOptions 的三种风格对应）
+const customOpt=()=>({style:'自定义',name:'',reason:'输入你自己的名字，可保留原扩展名',custom:true});
+const FILE_NAME_OPTS=[
+  {style:'推荐',name:'2023秋_数智编程课_期末大作业_张三.pdf',reason:'完整包含学期、课程、类型与署名，检索最清晰'},
+  {style:'简洁',name:'数智编程课_期末大作业.pdf',reason:'只保留课程与类型，文件名更短'},
+  {style:'按学期',name:'2023秋_期末大作业_张三.pdf',reason:'突出学期与署名，适合同一课程多学期归档'},
+  customOpt()
+];
+const FOLDER_OPTS_A=[
+  {style:'推荐',name:'2023秋_数智编程课_期末复习',reason:'完整包含学期、课程与类型，便于按学期检索'},
+  {style:'简洁',name:'数智编程课_期末复习',reason:'只保留课程与类型，更短易读'},
+  {style:'按学期',name:'2023秋_数智编程课',reason:'突出学期与课程，适合同一课程多学期归档'},
+  customOpt()
+];
+const FOLDER_OPTS_B=[
+  {style:'推荐',name:'2024春_数据结构_实验报告',reason:'完整包含学期、课程与类型，便于按学期检索'},
+  {style:'简洁',name:'数据结构_实验报告',reason:'只保留课程与类型，更短易读'},
+  {style:'按学期',name:'2024春_数据结构',reason:'突出学期与课程，适合同一课程多学期归档'},
+  customOpt()
+];
+// 批量智能重命名的演示样本：每个文件都有 3 个命名候选，默认全部采用 options[0]
+const RENAME_SAMPLES=[
+  ['1.pdf','2023秋','数智编程课','期末大作业','张三','读取到文档开头：2023 秋学期 · 数智编程技术基础 · 期末大作业 · 姓名：张三'],
+  ['2.pdf','2023秋','数智编程课','课堂笔记','张三','正文出现「第 3 章 数据仓库」，判定为课程笔记'],
+  ['3.pdf','2023秋','数智编程课','实验报告','张三','包含实验目的与运行结果，判定为实验报告'],
+  ['4.docx','2024春','数据结构','实验报告','李四','页眉写明 2024 春学期 · 数据结构 · 实验二'],
+  ['5.docx','2024春','数据结构','课堂笔记','李四','内容与「树与二叉树」章节对应'],
+  ['6.pdf','2023秋','概率论','期末试卷','王五','标题为「2023 秋学期概率论期末试卷」'],
+  ['7.pdf','2024春','计算机网络','复习提纲','赵六','列出期末考点与习题编号'],
+  ['8.png','2023秋','数智编程课','课件截图','张三','图片中识别到课程 PPT 标题'],
+  ['9.pdf','2022秋','数据结构','期末大作业','李四','封面写有 2022 秋学期课程设计任务'],
+  ['10.docx','2024春','计算机网络','实验报告','赵六','包含抓包实验截图与分析'],
+  ['11.pdf','2023秋','概率论','课堂笔记','王五','章节标题为「大数定律与中心极限定理」'],
+  ['12.pdf','2024春','数据结构','复习提纲','李四','末尾附有期末复习范围'],
+  ['13.xlsx','2023秋','数智编程课','成绩表','张三','表头包含学号、姓名、平时分与期末分'],
+  ['14.pdf','2022秋','概率论','期末试卷','王五','试卷编号为 2022 秋 A 卷'],
+  ['15.docx','2024春','计算机网络','课堂笔记','赵六','内容对应「传输层协议」章节']
+];
+function renameOpts(row){
+  const old=row[0],term=row[1],course=row[2],kind=row[3],person=row[4];
+  const ext=(old.match(/\.[^.]+$/)||[''])[0];
+  return [
+    {style:'推荐',name:term+'_'+course+'_'+kind+'_'+person+ext,reason:'完整包含学期、课程、类型与署名，检索最清晰'},
+    {style:'简洁',name:course+'_'+kind+ext,reason:'只保留课程与类型，文件名更短'},
+    {style:'按学期',name:term+'_'+kind+'_'+person+ext,reason:'突出学期与署名，适合同一课程多学期归档'},
+    customOpt()
+  ];
+}
+function makeRenameSteps(){
+  return RENAME_SAMPLES.map((row,i)=>{
+    const opts=i===0?FILE_NAME_OPTS:renameOpts(row);
+    return {action:'rename',title:'智能重命名 '+row[0],old:row[0],neu:opts[0].name,reason:row[5],opts,nameIdx:0};
+  });
+}
+function makeSteps(inst){
+  const autoname=AUTONAME_RE.test(inst);
+  const archive=!autoname&&ARCHIVE_RE.test(inst);
+  const danger=!archive&&!autoname&&DANGER_RE.test(inst);
+  const smart=SMART_RE.test(inst);
+  const steps=[];
+  // sel = 是否勾选执行；nameIdx = 采用第几个命名候选，二者必须分开
+  const add=(o)=>{o.id=steps.length;o.nameIdx=o.nameIdx||0;o.sel=!o.danger;steps.push(o)};
+  if(autoname){
+    // 自动命名文件夹：读内容起文件夹名，文件名一律保持原样
+    add({action:'create_dir',title:'新建「2023秋_数智编程课_期末复习」文件夹',detail:'读取 6 个文件的开头内容后自动命名',arc:true,opts:FOLDER_OPTS_A,sel:0,folderKey:'A'});
+    add({action:'create_dir',title:'新建「2024春_数据结构_实验报告」文件夹',detail:'按共同语义聚类后自动命名',arc:true,opts:FOLDER_OPTS_B,sel:0,folderKey:'B'});
+    add({action:'move',title:'移入「2023秋_数智编程课_期末复习」',detail:'课件A.pdf、课件B.pdf · 文件名保持不变',arc:true,autoName:true,folderKey:'A'});
+    add({action:'move',title:'移入「2024春_数据结构_实验报告」',detail:'实验一.docx、实验二.docx · 文件名保持不变',arc:true,autoName:true,folderKey:'B'});
+  }else if(archive){
+    // 归档场景：按课程分组、保留最新版、旧版移入待清理；全部为可撤销的移动
+    add({action:'create_dir',title:'新建「数智编程」课程文件夹',detail:'按课程归档',arc:true});
+    add({action:'create_dir',title:'新建「数据结构」课程文件夹',detail:'按课程归档',arc:true});
+    add({action:'create_dir',title:'新建「待清理」文件夹',detail:'旧版本移到这里，不删除、随时可撤销',arc:true});
+    add({action:'move',title:'保留最新版：数智编程_期末大作业_final.pdf',detail:'final 定稿 > v2 > v1，保留定稿',arc:true});
+    add({action:'move',title:'保留最新版：数据结构_复习提纲_2024秋.pdf',detail:'2024 秋 > 2023 秋，保留新版',arc:true});
+    add({action:'move',title:'移入待清理：数智编程_期末大作业_v1.pdf',detail:'旧版本，可一键撤销',arc:true});
+    add({action:'move',title:'移入待清理：数智编程_期末大作业_v2.pdf',detail:'旧版本，可一键撤销',arc:true});
+    add({action:'move',title:'移入待清理：数据结构_复习提纲_2023秋.pdf',detail:'旧版本，可一键撤销',arc:true});
+    add({action:'move',title:'移入待清理：数智编程_课件_最终版_副本.pdf',detail:'SHA-256 内容完全一致，判定为重复',arc:true});
+  }else if(danger){
+    add({action:'delete',title:'删除「下载」中 3 张重复截图',detail:'删除后无法自动恢复',danger:true});
+    if(smart)makeRenameSteps().forEach(add);
+  }else{
+    add({action:'create_dir',title:'新建「学习资料」文件夹',detail:'用于收纳整理好的文件',danger:false});
+    if(smart){
+      makeRenameSteps().forEach(add);
+      add({action:'move',title:'把重命名后的文件移入「学习资料」',detail:'',danger:false});
+    }else{
+      add({action:'move',title:'把符合条件的文件移入「学习资料」',detail:'',danger:false});
+    }
+  }
+  return steps;
+}
+
+function renderFolders(){
+  $('folders').innerHTML=S.folders.map(f=>{
+    if(S.confirmDel===f.id)return '<div class="confirm"><p>确认移除「'+esc(f.name)+'」的授权？</p><div class="btns"><button onclick="cancelDel()">取消</button><button class="yes" onclick="removeF('+f.id+')">确认删除</button></div></div>';
+    return '<div class="folder '+(f.id===S.cur?'active':'')+'" onclick="pick('+f.id+')">'+ICO_FOLDER+'<span class="fname">'+esc(f.name)+'</span><span class="fcount">'+f.n+'</span><button class="del" title="移除授权" onclick="event.stopPropagation();askDel('+f.id+')">×</button></div>';
+  }).join('');
+}
+function renderStatus(){
+  const f=curFolder();
+  const canUndo=S.msgs.some(m=>m.kind==='logs'&&!m.undone&&!m.running);
+  const left=f?ICO_PIN+'<span>当前工作区：<b>'+esc(f.name)+'文件夹</b></span><span class="sep">·</span><span>'+f.n+' 个文件</span>':'<span>尚未授权任何文件夹</span>';
+  const shield=S.folders.length?'<span class="shield">'+ICO_SHIELD+'数据已在本地沙箱保护中</span>':'';
+  $('statusbar').innerHTML=left+shield+(canUndo?'<button class="sbtn" onclick="undoLast()">↩ 撤销上一次整理</button>':'');
+}
+function pastSessions(){
+  return S.sessions.filter(s=>s.id!==S.sid&&(!S.cur||s.folderId===S.cur)).sort((a,b)=>b.id-a.id);
+}
+function sessionHtml(s){
+  const n=s.msgs.filter(m=>m.role==='user').length;
+  return '<div class="session-sep"><span>更早的整理 · '+esc(s.time||'')+' · '+n+' 条指令</span><button onclick="openSession('+s.id+')">继续这段整理</button></div>'+
+    '<div class="thread past">'+s.msgs.map(m=>renderMsg(m)).join('')+'</div>';
+}
+function openSession(id){
+  const s=S.sessions.find(x=>x.id===id);
+  if(!s){showToast('未找到该段整理记录');return}
+  S.sid=s.id;S.msgs=s.msgs;S.view='chat';renderAll();
+  const b=$('chat');if(b)b.scrollTop=b.scrollHeight;
+}
+function renderChat(){
+  const box=$('chat');
+  document.querySelectorAll('.navbtn').forEach(e=>e.classList.toggle('active',e.id==='navRecords'&&S.view==='records'));
+  if(S.view==='records'){box.innerHTML=renderRecordsView();return}
+  if(!S.folders.length){
+    box.innerHTML='<div class="empty"><div class="ei">'+ICO_LOGO+'</div><h2>请先授权一个文件夹，让我开始工作吧</h2><p>文件只在你的电脑本地处理。授权后，界面顶部会显示安全沙箱保护标识。</p><div class="sug-scroll"><div class="sug-add" style="width:100%" onclick="addFolder()">+ 选择并授权第一个文件夹</div></div></div>';
+    return;
+  }
+  const history=pastSessions().map(sessionHtml).join('');
+  const markPartial=()=>box.querySelectorAll('input[data-partial="1"]').forEach(e=>e.indeterminate=true);
+  if(!S.msgs.length){
+    const tip=pastSessions().length?'上滑可找回之前的整理。':'点击左下角 ＋ 选择常用指令，也可以直接输入你的要求。';
+    box.innerHTML=history+'<div class="empty"><div class="ei">'+ICO_LOGO+'</div><h2>今天想整理什么？</h2><p>'+tip+'</p></div>';
+    markPartial();box.scrollTop=box.scrollHeight;return;
+  }
+  box.innerHTML=history+'<div class="thread">'+S.msgs.map(m=>renderMsg(m)).join('')+'</div>';
+  markPartial();box.scrollTop=box.scrollHeight;
+}
+// 文件与文件夹共用同一套命名选择器：候选下拉 + 自定义输入
+function nameSelectHtml(pid,s){
+  const idx=s.nameIdx||0,cur=s.opts[idx];
+  return '<div class="np-row"><select class="name-select" onchange="chooseName('+pid+','+s.id+',this.value)">'+
+    s.opts.map((o,i)=>'<option value="'+i+'"'+(i===idx?' selected':'')+'>'+esc(o.style)+(o.custom?' · 输入名称':' · '+o.name)+'</option>').join('')+
+    '</select></div>'+
+    (cur&&cur.custom?'<div class="rng-custom"><input class="custom-input" data-custom-input="'+pid+'-'+s.id+'" value="'+esc(s.customName||'')+'" placeholder="'+(s.action==='create_dir'?'请输入自定义文件夹名':'请输入自定义文件名（含扩展名）')+'" oninput="setCustomName('+pid+','+s.id+',this.value,this)"></div>':'');
+}
+function namePickCardHtml(pid,s){
+  const cur=s.opts[s.nameIdx||0];
+  const label=s.action==='create_dir'?'选择文件夹名':'选择文件名';
+  return '<div class="name-pick"><div class="np-title">'+label+'</div>'+nameSelectHtml(pid,s)+
+    (cur?'<div class="np-reason">✦ '+esc(cur.reason)+'</div>':'')+'</div>';
+}
+function renderStep(pid,s){
+  let extra='';
+  if(s.action==='rename'){
+    extra='<div class="rename-box"><div class="rn-row"><span class="rn-old">'+esc(s.old)+'</span><span class="rn-arrow">→</span><span class="rn-new">'+esc(s.neu)+'</span></div><div class="rn-reason">✦ '+esc(s.reason)+'</div></div>';
+  }else if(s.detail){
+    extra='<div class="tn-detail">'+esc(s.detail)+'</div>';
+  }
+  // 命名选项：与批量重命名展开行使用完全相同的卡片
+  if(Array.isArray(s.opts)&&s.opts.length)extra+=namePickCardHtml(pid,s);
+  return '<div class="tree-node'+(s.danger?' danger':'')+'" data-step="'+s.id+'"><label class="tn-head"><input type="checkbox" '+(s.sel?'checked':'')+' onchange="toggleStep('+pid+','+s.id+',this.checked)"><span class="tn-ic">'+STEP_ICON[s.action]+'</span><span class="tn-title">'+esc(s.title)+'</span><span class="tag '+s.action+'">'+STEP_TAG[s.action]+'</span></label>'+extra+'</div>';
+}
+// 统一拦截「已处理 / 不存在」的方案，避免静默无响应
+function openPlan(pid){
+  const m=S.msgs.find(x=>x.id===pid);
+  if(!m){showToast('未找到该整理方案');return null}
+  if(m.done){showToast('该方案已处理，请重新发起整理');return null}
+  return m;
+}
+function chooseName(pid,stepId,idx){
+  const m=openPlan(pid);if(!m)return;
+  const st=m.steps.find(x=>x.id===stepId);if(!st||!st.opts[idx])return;
+  const o=st.opts[idx];
+  st.nameIdx=idx;
+  const nm=o.custom?(st.customName||''):o.name;
+  if(st.action==='rename'){
+    st.neu=nm;
+  }else if(st.action==='create_dir'&&st.folderKey){
+    // 文件夹名改动后，引用该文件夹的 move 步骤标题与执行日志同步
+    st.title='新建「'+nm+'」文件夹';
+    for(const other of m.steps){
+      if(other.folderKey===st.folderKey&&other.action==='move'){
+        other.title='移入「'+nm+'」';
+      }
+    }
+  }
+  renderChatKeepScroll();
+}
+function setCustomName(pid,sid,v,node){
+  const m=openPlan(pid);if(!m)return;
+  const st=m.steps.find(x=>x.id===sid);if(!st)return;
+  st.customName=v;st.neu=v;
+  if(st.action==='create_dir'){
+    st.title='新建「'+v+'」文件夹';
+    for(const other of m.steps){
+      if(other.folderKey===st.folderKey&&other.action==='move')other.title='移入「'+v+'」';
+    }
+  }
+  // 输入时不重绘整页，避免焦点丢失；只同步当前显示与相关文件夹标题
+  const box=node&&node.closest('[data-step="'+sid+'"]');
+  if(box){
+    const disp=box.querySelector('.rn-new');if(disp)disp.textContent=v||'（请输入名称）';
+    const t=box.querySelector('.tn-title');if(t&&st.action==='create_dir')t.textContent=st.title;
+  }
+  if(st.action==='create_dir'&&st.folderKey){
+    m.steps.filter(o=>o.folderKey===st.folderKey&&o.action==='move').forEach(o=>{
+      const el=document.querySelector('[data-plan="'+pid+'"] [data-step="'+o.id+'"] .tn-title');
+      if(el)el.textContent=o.title;
+    });
+  }
+  if(node)node.classList.remove('shake');
+}
+// —— 批量重命名：>3 项时收敛成一条主计划，展开后才逐项微调 ——
+function renderRenameGroup(m){
+  const rs=m.steps.filter(s=>s.action==='rename');
+  if(rs.length<=3)return '';
+  const on=rs.filter(s=>s.sel).length;
+  const open=!!m.renameExpanded;
+  let h='<div class="tree-node rename-group"><div class="rng-head" onclick="toggleRenameGroup('+m.id+')">'+
+    '<label class="rng-check" onclick="event.stopPropagation()"><input type="checkbox" '+(on===rs.length?'checked':'')+(on>0&&on<rs.length?' data-partial="1"':'')+' onchange="toggleRenameAll('+m.id+',this.checked)"></label>'+
+    '<span class="tn-ic">✎</span><span class="tn-title">智能重命名 '+rs.length+' 个文件</span>'+
+    '<span class="tag rename">重命名</span><span class="rng-count">已选 '+on+' / '+rs.length+'</span>'+
+    '<span class="rng-caret">'+(open?'▾':'▸')+'</span></div>';
+  if(!open){
+    h+='<div class="rng-hint">点击展开预览 · 默认全部采用 AI 推荐名</div>';
+  }else{
+    h+='<div class="rng-list">'+rs.map(s=>
+      '<div class="rng-row'+(s.sel?'':' off')+'" data-step="'+s.id+'">'+
+        '<div class="rng-row-main">'+
+        '<input type="checkbox" '+(s.sel?'checked':'')+' onchange="toggleStep('+m.id+','+s.id+',this.checked)">'+
+        '<div class="rng-info"><div class="rng-names"><span class="rn-old">'+esc(s.old)+'</span><span class="rn-arrow">→</span><span class="rn-new">'+esc(s.neu||'（请输入名称）')+'</span></div>'+
+        '<div class="rng-reason">✦ '+esc(s.reason)+'</div></div>'+
+        '</div>'+namePickCardHtml(m.id,s)+'</div>'
+    ).join('')+'</div>';
+  }
+  return h+'</div>';
+}
+function toggleRenameGroup(pid){
+  const m=openPlan(pid);if(!m)return;
+  m.renameExpanded=!m.renameExpanded;renderChatKeepScroll();
+}
+function toggleRenameAll(pid,checked){
+  const m=openPlan(pid);if(!m)return;
+  m.steps.forEach(s=>{if(s.action==='rename')s.sel=checked});renderChatKeepScroll();
+}
+function renderChatKeepScroll(){
+  const b=$('chat'),top=b?b.scrollTop:0;
+  renderChat();
+  if(b){b.scrollTop=top;b.querySelectorAll('input[data-partial="1"]').forEach(e=>e.indeterminate=true)}
+}
+function renderMsg(m){
+  if(m.role==='user')return '<div class="msg user"><div class="bubble">'+esc(m.text)+'</div></div>';
+  let inner='<div class="mname">TidyAI</div>';
+  if(m.kind==='notice')inner+='<div class="notice">'+esc(m.text)+'</div>';
+  if(m.kind==='folder')inner+='<div class="folder-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'+esc(m.text)+'</div>';
+  if(m.kind==='text')inner+='<div class="mtext">'+esc(m.text)+'</div>';
+  if(m.kind==='plan'){
+    const hasDanger=m.steps.some(s=>s.danger);
+    const anySel=m.steps.some(s=>s.sel);
+    const isAuto=m.steps.some(s=>s.autoName);
+    inner+='<div class="mtext">我读了「'+esc(m.folder)+'」里的文件，拟定了下面的整理方案。确认后我才会动手。'+(isAuto?'本次会根据内容自动命名文件夹，文件名保持原样。':'')+'</div>';
+    const renames=m.steps.filter(s=>s.action==='rename');
+    const merged=renames.length>3;
+    let tree='';
+    if(merged){
+      for(const s of m.steps){
+        if(s.action==='rename'){if(s.id===renames[0].id)tree+=renderRenameGroup(m)}
+        else tree+=renderStep(m.id,s);
+      }
+    }else{
+      tree=m.steps.map(s=>renderStep(m.id,s)).join('');
+    }
+    inner+='<div class="plan-card" data-plan="'+m.id+'"><div class="ph">整理方案 · 共 '+m.steps.length+' 步'+(merged?' · 重命名已合并展示':'')+'</div>';
+    inner+='<div class="tree">'+tree+'</div>';
+    if(hasDanger){
+      inner+='<div class="danger-box"><div class="db-title">⚠ 高危操作提醒</div><div class="db-text">该方案包含删除文件的操作，删除后无法自动恢复。若要执行，请在下方输入「确认」二字。</div>'+
+        '<input id="dangerInp'+m.id+'" type="text" placeholder="在此输入 确认" value="'+esc(m.dangerText||'')+'" oninput="onDangerInput('+m.id+',this.value)"></div>';
+    }
+    if(m.done){
+      inner+=m.rejected?'<div class="plan-rejected">已拒绝，未改动任何文件</div>':'<div class="plan-rejected">方案已确认</div>';
+    }else{
+      inner+='<div class="plan-actions"><button class="btn primary" onclick="approveAll('+m.id+')">全部批准</button>'+
+        '<button class="btn" data-act="selected" onclick="approveSelected('+m.id+')"'+(anySel?'':' disabled')+'>部分勾选执行</button>'+
+        '<button class="btn" onclick="rejectPlan('+m.id+')">拒绝</button></div>';
+    }
+    inner+='</div>';
+  }
+  if(m.kind==='logs'){
+    inner+='<div class="mtext">'+(m.running?'正在逐项整理，请留意资源管理器中的变化…':'整理完成了。')+'</div><ul class="loglist">'+m.logs.map(l=>'<li class="'+l.k+'"><span class="ic">'+(l.k==='ok'?'✓':l.k==='warn'?'!':'↩')+'</span><span>'+esc(l.t)+(l.s?'<span class="sub">'+esc(l.s)+'</span>':'')+'</span></li>').join('')+'</ul>';
+    inner+='<div class="sumline"><span>共 <b>'+m.logs.filter(l=>l.k==='ok').length+'</b> 项成功'+(m.undone?' · 已撤销':'')+'</span>'+(m.undone||m.running?'':'<button class="btn" onclick="undo('+m.id+')">撤销本次整理</button>')+'</div>';
+  }
+  return '<div class="msg ai"><div class="avatar">'+ICO_LOGO+'</div><div class="body">'+inner+'</div></div>';
+}
+function renderRecordsView(){
+  if(!S.records.length)return '<div class="empty"><div class="ei">'+ICO_LOGO+'</div><h2>还没有整理记录</h2><p>完成一次整理后，记录会保存在这里。</p><button class="btn primary" onclick="backToChat()">去整理</button></div>';
+  return '<div class="rec"><div style="font-size:14px;font-weight:600;margin-bottom:6px">整理记录</div><div style="font-size:11px;color:var(--ink3);margin-bottom:14px">共 '+S.records.length+' 次整理，所有操作可撤销</div>'+S.records.map(r=>'<div class="rec-item"><div class="rec-top"><span class="rec-inst">'+esc(r.inst)+'</span><span class="rec-status '+(r.undone?'undone':'done')+'">'+(r.undone?'已撤销':'已完成')+'</span></div><div class="rec-meta"><span>'+esc(r.folder)+'</span><span>·</span><span>'+r.ok+' 项成功'+(r.skip?' · '+r.skip+' 项跳过':'')+'</span><span>·</span><span>'+esc(r.time)+'</span></div>'+(r.undone?'':'<div class="rec-act"><button class="btn" onclick="undoRecord('+r.id+')">撤销本次整理</button></div>')+'</div>').join('')+'</div>';
+}
+function showRecords(){S.view='records';renderChat()}
+function backToChat(){S.view='chat';renderChat()}
+function undoRecord(id){
+  const r=S.records.find(x=>x.id===id);
+  if(!r){showToast('未找到该整理记录');return}
+  if(r.undone){showToast('这次整理已经撤销过了');return}
+  r.undone=true;saveRecords();renderChat();
+}
+function renderAll(){renderFolders();renderStatus();renderChat();saveSessions();const dis=!S.folders.length;$('inp').disabled=dis;$('inp').placeholder=dis?'请先在左侧授权文件夹':'告诉 TidyAI 你想整理什么…';$('sendBtn').disabled=dis}
+
+// —— 首次启动隐私授权（纯本地，无账号体系）——
+function showPrivacy(){S.picking=false;$('privacyErr').style.display='none';$('pickBtn').disabled=false;$('pickBtn').innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>选择并授权文件夹';$('privacyMask').style.display='flex'}
+function hidePrivacy(){$('privacyMask').style.display='none'}
+// 点击「选择并授权文件夹」→ 此处对应 Electron 的 dialog.showOpenDialog 唤起系统选择框
+function pickFolder(){
+  if(S.picking){showToast('正在打开文件夹选择框，请稍候');return}
+  S.picking=true;$('privacyErr').style.display='none';
+  const b=$('pickBtn');b.disabled=true;b.textContent='正在打开系统文件夹选择框…';
+  // 演示环境模拟系统选择框返回结果：确认授权一个文件夹
+  setTimeout(()=>{
+    const used=S.folders.map(f=>f.name);
+    const name=CANDIDATES.find(c=>!used.includes(c))||('文件夹'+S.seq);
+    S.folders.push({id:S.seq,name,name:name,n:5});S.seq++;
+    if(S.cur==null)S.cur=S.folders[S.folders.length-1].id;
+    saveFolders();hidePrivacy();renderAll();
+  },650);
+}
+// 模拟用户在系统选择框点了「取消」：弹窗保留并提示
+function cancelPick(){
+  if(S.picking){showToast('正在打开文件夹选择框，请稍候');return}
+  $('privacyErr').style.display='block';
+}
+function addFolder(){showPrivacy()}
+// 切换工作区时加载该文件夹最近一段会话，不再清空历史
+function activateFolder(id){
+  S.cur=id;
+  const list=S.sessions.filter(s=>s.folderId===id).sort((a,b)=>b.id-a.id);
+  S.sid=list.length?list[0].id:null;
+  S.msgs=S.sid?list[0].msgs:[];
+}
+function pick(id){
+  if(!S.folders.some(f=>f.id===id)){showToast('该文件夹已不在授权列表');return}
+  activateFolder(id);S.view='chat';renderAll();
+}
+function askDel(id){
+  if(!S.folders.some(f=>f.id===id)){showToast('该文件夹已不在授权列表');return}
+  S.confirmDel=id;renderFolders();
+}
+function cancelDel(){S.confirmDel=null;renderFolders()}
+function removeF(id){
+  if(!S.folders.some(f=>f.id===id)){showToast('该文件夹已移除');return}
+  const wasLast=S.folders.length===1;
+  S.folders=S.folders.filter(f=>f.id!==id);
+  S.confirmDel=null;
+  if(S.cur===id&&S.folders.length)activateFolder(S.folders[0].id);
+  else if(!S.folders.length){S.cur=null;S.sid=null;S.msgs=[]}
+  saveSessions();renderAll();
+  if(wasLast){showToast('已移除最后一个授权文件夹，请重新授权后再整理');showPrivacy()}
+}
+function newChat(){
+  if(!S.folders.length){showToast('请先授权一个文件夹');showPrivacy();return}
+  // 把当前这段整理存入历史，再开一段新会话；旧内容仍可上滑找回
+  if(S.msgs.length&&S.sid==null){
+    const s={id:S.seq++,folderId:S.cur,msgs:S.msgs,time:nowTime()};
+    S.sessions.push(s);S.sid=s.id;saveSessions();
+  }
+  S.msgs=[];S.sid=null;S.view='chat';closePhrasePop();renderAll();$('inp').value='';$('inp').focus();
+}
+// —— ➕ 旁的常用指令浮层 ——
+function togglePhrasePop(e){
+  if(e&&e.stopPropagation)e.stopPropagation();
+  S.phraseOpen=!S.phraseOpen;
+  if(!S.phraseOpen)S.editing=null;
+  renderPhrasePop();
+  if(S.phraseOpen)setTimeout(()=>{const c=$('phrasePop');if(c){const f=c.querySelector('.sug-card');if(f)f.scrollIntoView({block:'nearest'})}},0);
+}
+function closePhrasePop(){if(!S.phraseOpen)return;S.phraseOpen=false;S.editing=null;renderPhrasePop()}
+function renderPhrasePop(){
+  const p=$('phrasePop');if(!p)return;
+  if(!S.phraseOpen){p.style.display='none';p.innerHTML='';return}
+  p.style.display='block';
+  p.innerHTML='<div class="pp-head"><span class="pp-title">常用指令</span><button class="pp-close" onclick="closePhrasePop()" title="关闭">×</button></div>'+renderPhrases()+
+    '<div class="pp-foot"><button class="pp-new" onclick="newChat()">＋ 新建整理</button></div>';
+}
+function renderPhrases(){
+  let h='<div class="sug-scroll">';
+  S.phrases.forEach((p,i)=>{
+    if(S.editing===i){
+      h+='<div class="sug-card" style="width:100%"><textarea class="sug-edit-input" id="phraseInp" rows="3">'+esc(p)+'</textarea><div style="display:flex;gap:5px;margin-top:6px"><button class="btn primary" onclick="savePhrase()">保存</button><button class="btn" onclick="cancelPhrase()">取消</button><button class="btn" onclick="delPhrase('+i+')">删除</button></div></div>';
+    }else{
+      h+='<div class="sug-card" onclick="usePhrase('+i+')"><div class="sa"><button title="修改" onclick="event.stopPropagation();editPhrase('+i+')">✎</button><button title="删除" onclick="event.stopPropagation();delPhrase('+i+')">×</button></div><div class="st">'+esc(p)+'</div></div>';
+    }
+  });
+  if(S.editing==='new'){
+    h+='<div class="sug-card" style="width:100%"><textarea class="sug-edit-input" id="phraseInp" rows="3" placeholder="输入一句常用语…"></textarea><div style="display:flex;gap:5px;margin-top:6px"><button class="btn primary" onclick="savePhrase()">保存</button><button class="btn" onclick="cancelPhrase()">取消</button></div></div>';
+  }else{
+    h+='<div class="sug-add" onclick="addPhrase()">+ 添加常用语</div>';
+  }
+  return h+'</div>';
+}
+function usePhrase(i){
+  if(!S.phrases[i]){showToast('该常用语已不存在');return}
+  if(!S.folders.length){showToast('请先授权一个文件夹');showPrivacy();return}
+  $('inp').value=S.phrases[i];closePhrasePop();$('inp').focus();
+}
+function editPhrase(i){S.editing=i;renderPhrasePop();setTimeout(()=>{const e=$('phraseInp');if(e){e.focus();e.selectionStart=e.value.length}},0)}
+function addPhrase(){S.editing='new';renderPhrasePop();setTimeout(()=>{const e=$('phraseInp');if(e)e.focus()},0)}
+function savePhrase(){
+  const e=$('phraseInp');if(!e)return;const v=e.value.trim();
+  if(!v){showToast('请先输入常用语内容');e.focus();return}
+  if(S.editing==='new')S.phrases.push(v);else S.phrases[S.editing]=v;
+  S.editing=null;savePhrases();renderPhrasePop();
+}
+function cancelPhrase(){S.editing=null;renderPhrasePop()}
+function delPhrase(i){S.phrases.splice(i,1);S.editing=null;savePhrases();renderPhrasePop()}
+if(typeof document.addEventListener==='function')document.addEventListener('click',function(e){
+  if(!S.phraseOpen)return;
+  const t=e.target;
+  if(t&&t.closest&&t.closest('#phrasePop'))return;
+  closePhrasePop();
+});
+function onKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}
+function send(){
+  if(!S.folders.length){showToast('请先授权一个文件夹');showPrivacy();return}
+  if(S.busy){showToast('正在生成方案，请稍候');return}
+  const v=$('inp').value.trim();
+  if(!v){showToast('请先输入整理要求');$('inp').focus();return}
+  closePhrasePop();
+  $('inp').value='';S.busy=true;$('sendBtn').disabled=true;
+  if(S.sid==null){
+    const s={id:S.seq++,folderId:S.cur,msgs:S.msgs,time:nowTime()};
+    S.sessions.push(s);S.sid=s.id;saveSessions();
+  }
+  S.msgs.push({role:'user',text:v});renderChat();
+  const folder=curFolder().name;
+  setTimeout(()=>{
+    S.msgs.push({role:'ai',kind:'plan',id:S.seq++,folder,inst:v,steps:makeSteps(v),done:false,dangerText:'',confirmed:false});
+    S.busy=false;saveSessions();renderAll();
+  },520);
+}
+// —— 人工确认：勾选 / 全部批准 / 部分执行 / 拒绝 ——
+function toggleStep(pid,sid,checked){
+  const m=openPlan(pid);if(!m)return;
+  const s=m.steps.find(x=>x.id===sid);if(!s)return;s.sel=checked;
+  renderChatKeepScroll();
+}
+function onDangerInput(pid,v){
+  const m=S.msgs.find(x=>x.id===pid);if(!m)return;
+  m.dangerText=v;m.confirmed=(v.trim()==='确认');
+}
+function canExecute(m,steps){
+  const bad=(steps||m.steps).find(s=>{
+    const o=s.opts&&s.opts[s.nameIdx||0];
+    return o&&o.custom&&!String(s.customName||'').trim();
+  });
+  if(bad){
+    showToast('请先填写名称');
+    const inp=document.querySelector('[data-custom-input="'+m.id+'-'+bad.id+'"]');
+    if(inp){inp.focus();inp.classList.add('shake');setTimeout(()=>inp.classList.remove('shake'),400)}
+    return false;
+  }
+  if(steps.some(s=>s.danger)&&!m.confirmed){
+    showToast('请先在下方输入「确认」，再执行删除操作');
+    const inp=$('dangerInp'+m.id);
+    if(inp){inp.focus();inp.classList.add('shake');setTimeout(()=>inp.classList.remove('shake'),400)}
+    return false;
+  }
+  return true;
+}
+function approveAll(id){
+  const m=openPlan(id);if(!m)return;
+  // 先校验再全选，避免校验失败时重绘把刚聚焦的输入框抹掉
+  if(!canExecute(m,m.steps))return;
+  m.steps.forEach(s=>s.sel=true);
+  execPlan(m,m.steps);
+}
+function approveSelected(id){
+  const m=openPlan(id);if(!m)return;
+  const steps=m.steps.filter(s=>s.sel);
+  if(!steps.length){showToast('请先勾选要执行的操作');return}
+  if(!canExecute(m,steps))return;
+  execPlan(m,steps);
+}
+function rejectPlan(id){
+  const m=openPlan(id);if(!m)return;
+  m.done=true;m.rejected=true;renderChat();
+}
+function wait(ms){return new Promise(r=>setTimeout(r,ms))}
+async function execPlan(m,steps){
+  m.done=true;m.confirmed=false;
+  const folder=m.folder||'下载';
+  // 确认执行后第一步：打开目标文件夹（对应主进程 shell.openPath），提示用户对照观察
+  S.msgs.push({role:'ai',kind:'folder',text:'已打开「'+folder+'」文件夹，请在资源管理器中对照观察文件变化'});renderChat();
+  await wait(700);
+  S.msgs=S.msgs.filter(x=>x.kind!=='folder');
+  S.msgs.push({role:'ai',kind:'text',text:'正在整理，请稍候…'});renderChat();
+  await wait(300);
+  S.msgs=S.msgs.filter(x=>!(x.kind==='text'&&x.text==='正在整理，请稍候…'));
+
+  const usedLogs=steps.map(s=>{
+    if(s.arc){
+      const name=(s.title.match(/「([^」]+)」/)||[])[1]||'';
+      if(s.action==='create_dir')return {k:'ok',t:'已新建文件夹「'+name+'」',s:s.detail};
+      if(s.autoName)return {k:'ok',t:s.title,s:s.detail};
+      if(/^保留最新版/.test(s.title))return {k:'ok',t:'已把最新版移入课程文件夹：'+s.title.replace('保留最新版：',''),s:s.detail};
+      return {k:'ok',t:s.title.replace('移入待清理：','已把旧版移入「待清理」：'),s:s.detail+'，可一键撤销'};
+    }
+    if(s.action==='delete')return {k:'warn',t:'「重复截图」等 3 个文件已删除',s:'删除不可自动恢复'};
+    if(s.action==='rename')return {k:'ok',t:'已重命名「'+s.old+'」为「'+s.neu+'」',s:'依据读取到的文档内容生成'+(s.opts&&s.opts[s.nameIdx||0]?'，采用「'+s.opts[s.nameIdx||0].style+'」方案':'')};
+    if(s.action==='create_dir')return {k:'ok',t:'已新建文件夹「学习资料」'};
+    return {k:'ok',t:'已把文件移入「学习资料」'};
+  });
+  const msgId=S.seq++;
+  const logMsg={role:'ai',kind:'logs',id:msgId,logs:[],undone:false,running:true,hasDelete:steps.some(s=>s.danger)};
+  S.msgs.push(logMsg);renderChat();
+  // 视觉延迟：每条操作间隔 800ms 逐个出现，模拟文件在资源管理器里一个个移动
+  for(const l of usedLogs){
+    await wait(800);
+    logMsg.logs.push(l);
+    renderChat();
+  }
+  logMsg.running=false;
+  S.records.unshift({id:msgId,inst:m.inst||'整理文件',folder:m.folder||'下载',ok:usedLogs.filter(l=>l.k==='ok').length,skip:usedLogs.filter(l=>l.k==='warn').length,undone:false,time:nowTime()});
+  saveRecords();renderAll();
+}
+function nowTime(){const d=new Date();return (d.getMonth()+1)+'月'+d.getDate()+'日 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function undo(id){
+  const m=S.msgs.find(x=>x.id===id);
+  if(!m){showToast('未找到该次整理');return}
+  if(m.undone){showToast('这次整理已经撤销过了');return}
+  m.undone=true;
+  m.logs.push({k:'undo',t:'文件已回到原来的位置和名称'});
+  if(m.hasDelete)m.logs.push({k:'warn',t:'已删除的文件无法自动恢复',s:'如需找回，请从回收站手动还原'});
+  else m.logs.push({k:'undo',t:'「待清理」中的旧版本也已放回原位，未丢失任何文件'});
+  const r=S.records.find(x=>x.id===id);if(r){r.undone=true;saveRecords()}
+  renderAll();
+}
+function undoLast(){
+  const m=[...S.msgs].reverse().find(x=>x.kind==='logs'&&!x.undone&&!x.running);
+  if(m)undo(m.id);else showToast('暂无可撤销的整理');
+}
+renderAll();
+// 首次启动：未授权任何文件夹时，自动弹出隐私与安全声明引导
+if(!S.folders.length)setTimeout(showPrivacy,150);
+
+/* ==================================================================
+   真实模式适配层：在 Electron 里 window.tidyai 由 preload 注入，
+   自动把上面的演示数据层换成真实 IPC；浏览器预览时此层完全不生效。
+   ================================================================== */
+(function(){
+  if(typeof window==='undefined'||!window.tidyai)return; // 浏览器演示模式：原样保留
+  const api=window.tidyai;
+  window.__TIDYAI_REAL__=true;
+  const base=n=>{const a=String(n||'').split(/[\\/]/);return a[a.length-1]||''};
+  // 后端 plan 步骤 → 前端展示步骤。刻意不保留任何绝对路径，
+  // 真实步骤仍存于 message.realPlan，执行时按索引取用，界面对象绝不携带路径。
+  function toSteps(plan){
+    return (plan||[]).map((p,i)=>{
+      const s={id:i,sel:true,nameIdx:p.selected||0,real:true};
+      if(p.action==='create_dir'){
+        const name=base(p.path);
+        s.action='create_dir';s.title='新建「'+name+'」文件夹';s.detail=p.reason||'根据文件内容自动命名';
+        s.opts=(p.options&&p.options.length?p.options:[{style:'推荐',name,reason:p.reason||'自动生成'}]).concat([customOpt()]);
+      }else if(p.action==='rename'){
+        const old=base(p.src),neu=base(p.dst);
+        s.action='rename';s.title='智能重命名 '+old;s.old=old;s.neu=neu;
+        s.reason=p.reason||'依据读取到的文件内容生成';
+        s.opts=(p.options&&p.options.length?p.options:[{style:'推荐',name:neu,reason:'按内容语义生成'}]).concat([customOpt()]);
+      }else if(p.action==='move'){
+        s.action='move';s.title=p.reason||'移动文件到目标文件夹';s.detail='文件名保持原样';
+      }else if(p.action==='delete'){
+        s.action='delete';s.title='删除「'+base(p.path||p.src)+'」';s.detail='删除后无法自动恢复';s.danger=true;s.sel=false;
+      }
+      return s;
+    });
+  }
+  // 结果 → 中文日志（路径只取文件名）
+  function resultLog(r,step){
+    if(!r.ok)return {k:'warn',t:r.error||'操作失败，已跳过',s:'不影响其他文件'};
+    const a=r.action||(step&&step.action);
+    if(a==='create_dir')return {k:'ok',t:'已新建文件夹「'+base((r.detail&&r.detail.src)||(step&&step.path))+'」'};
+    if(a==='rename')return {k:'ok',t:'已重命名「'+((r.detail&&r.detail.oldName)||(step&&base(step.src)))+'」为「'+((r.detail&&r.detail.newName)||(step&&base(step.dst)))+'」',s:'采用「'+((step&&step.opts&&step.opts[step.nameIdx||0]&&step.opts[step.nameIdx||0].style)||'推荐')+'」方案'};
+    if(a==='move')return {k:'ok',t:'已移动「'+base((r.detail&&r.detail.src)||(step&&step.src))+'」到「'+base((r.detail&&r.detail.dst)||(step&&step.dst))+'」',s:'文件名保持原样'};
+    if(a==='delete')return {k:'warn',t:'已删除「'+base((r.detail&&r.detail.src)||(step&&step.path))+'」'};
+    return {k:'ok',t:'已完成一步整理'};
+  }
+
+  // ---- 目录授权 ----
+  let realFolders=[];
+  async function loadRealFolders(){
+    try{
+      realFolders=await api.dirList();
+      S.folders=realFolders.map(d=>({id:d.id,name:d.alias||base(d.path),n:0,path:d.path,enabled:d.enabled}));
+      for(const f of S.folders){try{f.n=(await api.dirRead(f.path)).length}catch(e){f.n=0}}
+      S.cur=S.folders.length?S.folders[0].id:null;
+    }catch(e){S.folders=[]}
+  }
+  const _pickFolder=pickFolder, _removeF=removeF, _send=send, _execPlan=execPlan, _undo=undo;
+
+  pickFolder=async function(){
+    if(S.picking){showToast('正在打开文件夹选择框，请稍候');return}
+    S.picking=true;$('privacyErr').style.display='none';
+    const b=$('pickBtn');b.disabled=true;b.textContent='正在打开系统文件夹选择框…';
+    try{
+      // 用户点击「选择并授权文件夹」即表示接受隐私声明；后端 dir:add 要求先确认，
+      // 否则会拒绝授权，所以这里必须先落隐私确认再唤起系统选择框。
+      if(typeof api.privacyAck==='function')await api.privacyAck();
+      const d=await api.dirAdd();
+      if(!d||d.canceled){b.disabled=false;b.textContent='选择并授权文件夹';return}
+      if(d.error){$('privacyErr').style.display='block';$('privacyErr').textContent=d.error;b.disabled=false;b.textContent='选择并授权文件夹';return}
+      await loadRealFolders();S.cur=d.id;hidePrivacy();renderAll();S.picking=false;
+    }catch(e){showToast('授权失败，请重试');b.disabled=false;b.textContent='选择并授权文件夹';S.picking=false}
+  };
+  removeF=async function(id){
+    if(!S.folders.some(f=>f.id===id)){showToast('该文件夹已移除');return}
+    const wasLast=S.folders.length===1;
+    try{await api.dirRemove(id)}catch(e){showToast('移除授权失败');return}
+    S.folders=S.folders.filter(f=>f.id!==id);S.confirmDel=null;
+    if(S.cur===id&&S.folders.length){S.cur=S.folders[0].id}
+    else if(!S.folders.length){S.cur=null;S.sid=null;S.msgs=[]}
+    renderAll();
+    if(wasLast){showToast('已移除最后一个授权文件夹，请重新授权后再整理');showPrivacy()}
+  };
+  // 隐私声明状态走本地 IPC，不再靠 localStorage
+  const _showPrivacy=showPrivacy;
+  async function initPrivacy(){
+    try{
+      const st=await api.privacyStatus();
+      if(!st.acknowledged){showToast('请先阅读并确认隐私与安全声明');showPrivacy()}
+    }catch(e){}
+  }
+
+  // ---- 生成方案：真实规则引擎 / 离线降级 ----
+  send=async function(){
+    if(!S.folders.length){showToast('请先授权一个文件夹');showPrivacy();return}
+    if(S.busy){showToast('正在生成方案，请稍候');return}
+    const v=$('inp').value.trim();
+    if(!v){showToast('请先输入整理要求');$('inp').focus();return}
+    closePhrasePop();
+    const folder=curFolder();
+    $('inp').value='';S.busy=true;$('sendBtn').disabled=true;
+    S.msgs.push({role:'user',text:v});renderChat();
+    try{
+      const res=await api.taskPlan(v,folder.path);
+      const steps=toSteps(res.plan);
+      const m={role:'ai',kind:'plan',id:S.seq++,folder:folder.name,inst:v,steps,done:false,
+        dangerText:'',confirmed:false,real:true,realPlan:res.plan,source:res.source,notice:res.notice};
+      if(S.sid==null){const s={id:S.seq++,folderId:S.cur,msgs:S.msgs,time:nowTime()};S.sessions.push(s);S.sid=s.id}
+      S.msgs.push(m);
+      S.busy=false;renderAll();
+      if(res.notice)showToast(res.notice);
+    }catch(e){
+      S.busy=false;renderAll();showToast('生成方案失败：'+(e.message||e));
+    }
+  };
+
+  // ---- 执行：真实落库 + 800ms 逐步日志 + 打开文件夹 ----
+  execPlan=async function(m,steps){
+    m.done=true;m.confirmed=false;
+    const folder=curFolder();
+    S.msgs.push({role:'ai',kind:'folder',text:'已打开「'+folder.name+'」文件夹，请在资源管理器中对照观察文件变化'});renderChat();
+    await wait(500);
+    try{
+      // 命名选择 → 候选序号/自定义名，交给后端统一解析
+      const selections={};
+      steps.forEach(s=>{if(s.real&&s.opts){const idx=s.nameIdx||0;const o=s.opts[idx];selections[s.id]=o&&o.custom?(s.customName||''):idx}});
+      const stepIndices=steps.map(s=>s.id);
+      const hasDelete=steps.some(s=>s.action==='delete');
+      const task=await api.taskCreate(m.inst,m.realPlan,selections);
+      m.taskId=task.id;
+      const msgId=S.seq++;
+      const logMsg={role:'ai',kind:'logs',id:msgId,logs:[],undone:false,running:true,hasDelete,taskId:task.id,real:true};
+      S.msgs.push(logMsg);
+      // 订阅执行进度：每步完成推一条中文日志，后端已按 800ms 节流
+      if(typeof api.onTaskProgress==='function'){
+        api.onTaskProgress(p=>{
+          if(p.taskId!==task.id)return;
+          if(p.phase==='step'){
+            const st=m.realPlan[p.index];
+            const s=steps.find(x=>x.id===p.index)||{};
+            // 只把文件名与方案风格交给日志，绝不让绝对路径进入展示对象
+            logMsg.logs.push(resultLog(p.result,{
+              action:st&&st.action,
+              src:(st&&st.src)&&base(st.src), dst:(st&&st.dst)&&base(st.dst), path:(st&&st.path)&&base(st.path),
+              opts:s.opts, nameIdx:s.nameIdx
+            }));
+            renderChat();
+          }else if(p.phase==='rename-suppressed'){showToast(p.notice)}
+        });
+      }
+      const results=await api.taskExecute(task.id,{stepIndices,deleteConfirmed:!!m.confirmed,stepDelayMs:800});
+      // 兜底：若进度事件未覆盖全部步骤，用返回值补齐
+      if(logMsg.logs.length===0)results.forEach((r,i)=>logMsg.logs.push(resultLog(r,m.realPlan[i])));
+      logMsg.running=false;
+      // 失败提示
+      const failed=results.filter(r=>!r.ok);
+      if(failed.length)showToast('有 '+failed.length+' 步未成功，已跳过并跳过不影响其他文件');
+      S.records.unshift({id:msgId,inst:m.inst||'整理文件',folder:folder.name,
+        ok:results.filter(r=>r.ok).length,skip:failed.length,undone:false,time:nowTime(),taskId:task.id,real:true});
+      saveRecords();renderAll();
+    }catch(e){
+      showToast('执行失败：'+(e.message||e));renderAll();
+    }
+  };
+
+  // ---- 撤销：真实逆序回滚 ----
+  undo=async function(id){
+    const m=S.msgs.find(x=>x.id===id);
+    if(!m){showToast('未找到该次整理');return}
+    if(m.undone){showToast('这次整理已经撤销过了');return}
+    if(!m.taskId){showToast('该整理没有可撤销的记录');return}
+    try{
+      const results=await api.taskRollback(m.taskId);
+      m.undone=true;
+      const bad=results.filter(r=>!r.ok);
+      m.logs.push({k:'undo',t:bad.length?'已撤销 '+results.length+' 步，其中 '+bad.length+' 步无法自动恢复':'文件已回到原来的位置和名称',
+        s:bad.length?'删除的文件请从回收站手动还原':'「待清理」中的旧版本也已放回原位，未丢失任何文件'});
+      const r=S.records.find(x=>x.id===id);if(r){r.undone=true;saveRecords()}
+      renderAll();
+    }catch(e){showToast('撤销失败：'+(e.message||e))}
+  };
+
+  // ---- 启动：读真实目录 + 隐私状态 ----
+  (async function boot(){
+    await loadRealFolders();
+    renderAll();
+    if(!S.folders.length){initPrivacy()}
+  })();
+})();
+</script>
