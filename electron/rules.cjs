@@ -4,8 +4,20 @@ const { buildArchivePlan } = require('./archive.cjs');
 const { buildAutoNamePlan } = require('./folder-namer.cjs');
 
 // 归档场景：按课程分组 + 内容去重 + 只留最新版（全程 move，不删除）
+// 覆盖常见口语：删掉/去掉/清掉重复、保留最新版、保留最新的、只留一份 等。
+// 注意「重复/最新版」这类去重信号必须存在，避免把普通删除误判为归档。
 function wantsArchive(text) {
-  return /归档|去重|按课程|只留.{0,4}(最新|新版)|只保留.{0,4}(最新|新版)|(清理|删除|移除).{0,12}重复|重复.{0,12}(清理|删除|移除)/.test(String(text || ''));
+  const t = String(text || '');
+  if (/归档|去重|按课程/.test(t)) return true;
+  const dupSignal = /重复|多份|一样的|相同的|副本|同一份/.test(t);
+  const latestSignal = /最新|新版|新的|最终版?|定稿|一份|一个/.test(t);
+  const keepWord = /保留|只留|留下|留着|留一份|留最新|留一个/.test(t);
+  const removeWord = /删除|删掉|删去|清理|清掉|清除|移除|去掉|去除/.test(t);
+  // 「删掉/清理...重复」「重复...删掉/保留」
+  if (dupSignal && (removeWord || keepWord)) return true;
+  // 「保留最新版 / 留最新的 / 只留一份」——保留动作 + 最新信号
+  if (keepWord && latestSignal) return true;
+  return false;
 }
 
 // 自动命名文件夹：读内容起文件夹名，但绝不改文件名
