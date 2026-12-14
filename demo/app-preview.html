@@ -136,6 +136,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .pp-bar{height:5px;border-radius:3px;background:rgba(127,127,127,.18);margin:10px 0 7px;overflow:hidden}
 .pp-fill{height:100%;border-radius:3px;background:var(--brand);transition:width .25s ease}
 .pp-meta{font-size:11px;color:var(--ink3)}
+.img-step{display:flex;align-items:center;gap:11px;margin:9px 0 2px}
+.img-thumb{position:relative;width:72px;height:72px;flex-shrink:0;border-radius:8px;overflow:hidden;border:1px solid var(--line);cursor:zoom-in;background:var(--bg)}
+.img-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.img-thumb.noimg{display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--ink3);cursor:default}
+.img-zoom{position:absolute;right:3px;bottom:3px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;border-radius:5px;padding:1px 4px;line-height:1.3}
+.img-meta{min-width:0;flex:1}
+.img-name{font-size:12px;color:var(--ink);font-weight:500;cursor:zoom-in;word-break:break-all;line-height:1.4}
+.img-name:hover{color:var(--brand)}
+.img-cls{font-size:11px;color:var(--ink2);margin-top:3px}
+.img-cls b{color:var(--brand);font-weight:600}
+.img-step .tn-detail{margin-top:3px}
 .folder-tip{display:flex;align-items:center;gap:7px;background:var(--brand-soft);color:var(--brand);border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:8px}
 .folder-tip svg{flex-shrink:0}
 .loglist li.pending{opacity:.55}
@@ -506,6 +517,12 @@ function renderStep(pid,s){
   let extra='';
   if(s.action==='rename'){
     extra='<div class="rename-box"><div class="rn-row"><span class="rn-old">'+esc(s.old)+'</span><span class="rn-arrow">→</span><span class="rn-new">'+esc(s.neu)+'</span></div><div class="rn-reason">✦ '+esc(s.reason)+'</div></div>';
+  }else if(s.imageFile){
+    // 图片内容分类步骤：缩略图 + 文件名 + 识别依据，可点击查看大图
+    const thumb=s.thumb?'<div class="img-thumb" title="点击查看大图" onclick="openImage('+pid+','+s.id+')"><img src="'+s.thumb+'" alt="缩略图"><span class="img-zoom">🔍</span></div>':'<div class="img-thumb noimg" title="无预览">🖼</div>';
+    extra='<div class="img-step">'+thumb+'<div class="img-meta"><div class="img-name" onclick="openImage('+pid+','+s.id+')" title="点击查看大图">'+esc(s.imageFile)+'</div>'+
+      (s.targetFolder?'<div class="img-cls">识别为 <b>'+esc(s.targetFolder)+'</b></div>':'')+
+      (s.detail?'<div class="tn-detail">'+esc(s.detail)+'</div>':'')+'</div></div>';
   }else if(s.detail){
     extra='<div class="tn-detail">'+esc(s.detail)+'</div>';
   }
@@ -917,6 +934,8 @@ function askClearPending(){
   $('clearMask').style.display='flex';
 }
 function cancelClearPending(){$('clearMask').style.display='none'}
+// 点击方案里的图片缩略图/文件名查看大图；真实模式会被适配层覆盖
+function openImage(pid,sid){showToast('演示预览不支持打开原图，请在软件中使用')}
 // 该函数在真实模式会被适配层覆盖；演示态用本地状态模拟
 function doClearPending(){
   const n=S.pendingCount||0;
@@ -959,7 +978,15 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
         s.reason=p.reason||'依据读取到的文件内容生成';
         s.opts=(p.options&&p.options.length?p.options:[{style:'推荐',name:neu,reason:'按内容语义生成'}]).concat([customOpt()]);
       }else if(p.action==='move'){
-        s.action='move';s.title=p.reason||'移动文件到目标文件夹';s.detail='文件名保持原样';
+        s.action='move';
+        // 图片内容分类：带上文件名 + 缩略图，界面里直接显示图片，方便肉眼确认
+        if(p.fileName){
+          s.imageFile=p.fileName; s.thumb=p.thumb||null; s.targetFolder=p.targetFolder||'';
+          s.title=(p.targetFolder?('归入「'+p.targetFolder+'」'):'归入对应文件夹')+' · '+p.fileName;
+          s.detail=p.reason||'画面识别分类，文件名保持原样';
+        }else{
+          s.title=p.reason||'移动文件到目标文件夹';s.detail='文件名保持原样';
+        }
       }else if(p.action==='delete'){
         s.action='delete';s.title='删除「'+base(p.path||p.src)+'」';s.detail='删除后无法自动恢复';s.danger=true;s.sel=false;
       }
@@ -1163,6 +1190,20 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
     }finally{
       if(btn){btn.disabled=false;btn.textContent='确认删除文件夹'}
     }
+  };
+
+  // ---- 查看图片大图：用系统默认看图软件打开沙箱内的原图 ----
+  openImage=async function(pid,sid){
+    const m=S.msgs.find(x=>x.id===pid);
+    const st=m&&m.steps&&m.steps.find(x=>x.id===sid);
+    if(!st||!st.imageFile){showToast('未找到图片');return}
+    const f=curFolder();
+    if(!f||!f.path){showToast('请先选择工作区');return}
+    if(typeof api.imageOpen!=='function'){showToast('当前版本不支持查看大图');return}
+    try{
+      const r=await api.imageOpen(f.path,st.imageFile);
+      if(r&&r.ok===false)showToast('打开失败：'+(r.error||'未知错误'));
+    }catch(e){showToast('打开失败：'+(e.message||e))}
   };
 
   // ---- 启动：读真实目录 + 隐私状态 ----

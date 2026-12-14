@@ -116,6 +116,23 @@ ipcMain.handle('dir:read', (_e, dirPath) => {
   }));
 });
 
+// ---------- 查看图片大图：用系统默认看图软件打开沙箱内的原图 ----------
+// 只接受「已授权根目录 + 文件名」，两次沙箱校验，前端无需知道绝对路径之外的信息。
+ipcMain.handle('image:open', async (_e, rootDir, fileName) => {
+  try {
+    const safeRoot = security.assertSafe(rootDir, { allowRootItself: true });
+    // 只允许纯文件名，杜绝 ../ 之类穿越；path.basename 后再拼接
+    const name = path.basename(String(fileName || ''));
+    if (!name || name === '.' || name === '..') return { ok: false, error: '文件名无效' };
+    const target = security.assertSafe(path.join(safeRoot, name));
+    if (!fs.existsSync(target)) return { ok: false, error: '图片已不在原位置' };
+    const openResult = await shell.openPath(target);
+    return { ok: !openResult, error: openResult || null };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
 // ---------- 任务 ----------
 // 意图理解：在线失败自动降级到离线规则，UI 通过 notice 显示断网提示
 ipcMain.handle('task:plan', async (event, instruction, rootDir, options) => {
@@ -144,12 +161,15 @@ ipcMain.handle('task:create', (_e, instruction, plan, selections) => {
   // 改名授权以用户指令为准：未显式要求改名时，原样/建议名字段不落库，
   // 执行层会据此拦截任何 rename 步骤，杜绝「自作主张改文件名」。
   const renameAuthorized = wantsRename(instruction);
+  // 缩略图只是方案卡片里给肉眼确认用的展示数据，不落库（避免 plan_json 膨胀数百 KB）。
+  // 执行与回滚只用 action/src/dst，剥离 thumb 不影响任何文件操作。
+  const planForDb = finalPlan.map((s) => { const { thumb, ...rest } = s; return rest; });
   const info = getDb().prepare(
     `INSERT INTO agent_tasks (user_instruction, plan_json, original_name, suggested_name, status)
      VALUES (?, ?, ?, ?, ?)`
   ).run(
     instruction,
-    JSON.stringify(finalPlan),
+    JSON.stringify(planForDb),
     renameAuthorized && originals.length ? JSON.stringify(originals) : null,
     renameAuthorized && suggestions.length ? JSON.stringify(suggestions) : null,
     'pending'

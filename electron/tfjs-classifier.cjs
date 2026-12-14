@@ -74,10 +74,16 @@ async function getModel() {
 // 这是修复"点一下就卡死"的关键：瓶颈不在模型推理，而在超大图的解码 + resize。
 const DECODE_SIZE = 256;
 
-// 用 jimp 解码任意常见图片格式为 RGB 像素张量。
+// 缩略图边长（方案里给肉眼确认用，居中裁剪）
+const THUMB_SIZE = 128;
+// 缩略图 JPEG 质量（0-100）：够看清内容即可，压小体积避免方案数据过大
+const THUMB_QUALITY = 72;
+
+// 用 jimp 解码任意常见图片格式，返回 {tensor, img}。
 // 关键优化：read 之后立刻 .resize(256,256)，jimp 在像素域直接缩小，
 // 内存与耗时从 O(width*height) 降到常量级，彻底避开大图卡顿。
-async function decodeToTensor(absPath) {
+// img 已缩放，可复用它生成缩略图，避免二次解码大图。
+async function decodeImage(absPath) {
   const tf = _tf || require('@tensorflow/tfjs');
   const JimpMod = require('jimp');
   const Jimp = JimpMod.Jimp || JimpMod.default || JimpMod;
@@ -97,14 +103,30 @@ async function decodeToTensor(absPath) {
   const buf = data && data.buffer ? new Uint8Array(data.buffer, data.byteOffset, data.length) : new Uint8Array(data);
   let t = tf.tensor3d(buf, [height, width, 4]);
   if (t.shape[2] === 4) t = t.slice([0, 0, 0], [height, width, 3]);
-  return t;
+  return { tensor: t, img, Jimp };
 }
 
-// 识别单张图片，返回 ImageNet 风格标签 [{id, score}]（Top-K）
-async function classifyOne(absPath, topK = 5) {
+// 从已解码的 img 生成 base64 缩略图（居中裁剪成方图，方案卡片里直接显示）。
+// 全程内存操作，不上传、不额外落盘；失败返回 null，绝不影响识别主流程。
+async function makeThumb(img, Jimp) {
+  try {
+    const copy = img.clone().cover(THUMB_SIZE, THUMB_SIZE).quality(THUMB_QUALITY);
+    const mime = Jimp.MIME_JPEG || 'image/jpeg';
+    const buf = await copy.getBufferAsync(mime);
+    return 'data:image/jpeg;base64,' + buf.toString('base64');
+  } catch (e) {
+    return null;
+  }
+}
+
+// 识别单张图片的完整结果：返回 { labels, thumb }。
+// thumb 是 base64 缩略图（数据 URL），供方案卡片里肉眼确认；失败为 null。
+async function classifyOneWithThumb(absPath, topK = 5) {
   const tf = _tf || require('@tensorflow/tfjs');
   const model = await getModel();
-  const raw = await decodeToTensor(absPath);
+  const { tensor: raw, img, Jimp } = await decodeImage(absPath);
+  // 缩略图与推理并行生成（都基于已解码的 img，不重复解码大图）
+  const thumbPromise = makeThumb(img, Jimp);
   // MobileNet v1 预处理：像素 [0,255] 归一化到 [-1,1]，缩放到 224×224
   const input = tf.image.resizeBilinear(raw, [224, 224]).toFloat().div(127).sub(1).expandDims(0);
   const output = model.predict(input);
@@ -113,12 +135,20 @@ async function classifyOne(absPath, topK = 5) {
   const probs = Array.from(await output.data());
   // 释放张量，避免多图连续识别时内存累积
   try { raw.dispose(); input.dispose(); output.dispose(); } catch {}
+  const thumb = await thumbPromise;
 
-  return probs
+  const labels = probs
     .map((p, i) => ({ i, p: Number(p) }))
     .sort((a, b) => b.p - a.p)
     .slice(0, topK)
     .map(({ i, p }) => ({ id: IMAGENET_CLASSES[i] || String(i), score: p }));
+  return { labels, thumb };
+}
+
+// 识别单张图片，返回 ImageNet 风格标签 [{id, score}]（Top-K）——保留原接口供测试/调用方使用。
+async function classifyOne(absPath, topK = 5) {
+  const r = await classifyOneWithThumb(absPath, topK);
+  return r.labels;
 }
 
 // 单张识别的硬超时（毫秒）。超大/损坏图片即使解码慢，也不会无限拖住整批。
@@ -136,27 +166,31 @@ function withTimeout(promise, ms, fallback) {
   });
 }
 
-// 批量识别：paths 为绝对路径数组，返回 [{file, labels}]，单张失败不影响其它。
+// 批量识别：paths 为绝对路径数组，返回 [{file, labels, thumb}]，单张失败不影响其它。
 // onProgress(done, total, fileName) 逐张回调，用于给界面推送实时进度。
-// 保持与 Swift 版 runClassifier 相同返回结构，便于上层复用。
-async function classifyMany(paths, onProgress) {
+// options.withThumb=true 时附带 base64 缩略图（方案卡片肉眼确认用）。
+// 保持与 Swift 版 runClassifier 相同基础结构，便于上层复用。
+async function classifyMany(paths, onProgress, options = {}) {
   const out = [];
   const total = paths.length;
   for (let i = 0; i < total; i++) {
     const p = paths[i];
     const name = path.basename(p);
     let labels = [];
+    let thumb = null;
     let error = null;
     try {
-      labels = await withTimeout(
-        classifyOne(p),
+      const r = await withTimeout(
+        options.withThumb ? classifyOneWithThumb(p) : classifyOne(p).then((labels) => ({ labels, thumb: null })),
         PER_IMAGE_TIMEOUT,
         () => { throw new Error('单张识别超时，已跳过'); }
       );
+      labels = r.labels || [];
+      thumb = r.thumb || null;
     } catch (e) {
       error = String(e.message || e);
     }
-    out.push({ file: name, labels, error });
+    out.push({ file: name, labels, error, ...(thumb ? { thumb } : {}) });
     if (typeof onProgress === 'function') onProgress(i + 1, total, name);
   }
   return out;
@@ -168,4 +202,4 @@ async function warmup() {
   return true;
 }
 
-module.exports = { classifyMany, classifyOne, warmup, modelDir, getModel, DECODE_SIZE, PER_IMAGE_TIMEOUT };
+module.exports = { classifyMany, classifyOne, classifyOneWithThumb, warmup, modelDir, getModel, DECODE_SIZE, THUMB_SIZE, PER_IMAGE_TIMEOUT };

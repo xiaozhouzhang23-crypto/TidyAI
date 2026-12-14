@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('tidyai', {
   dirToggle: (id, enabled) => call('dir:toggle', id, enabled),
   dirRemove: (id) => call('dir:remove', id),
   dirRead: (dirPath) => call('dir:read', dirPath),
+  imageOpen: (rootDir, fileName) => call('image:open', rootDir, fileName),
   taskPlan: (instruction, rootDir, options) => call('task:plan', instruction, rootDir, options),
   taskCreate: (instruction, plan, selections) => call('task:create', instruction, plan, selections),
   taskList: () => call('task:list'),

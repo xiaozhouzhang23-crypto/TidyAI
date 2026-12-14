@@ -91,7 +91,10 @@ function toResults(safeRoot, names, recognized) {
   for (const name of names) {
     const r = byName.get(name) || { file: name, labels: [], error: '未识别' };
     const cls = classifyLabels(r.labels || []);
-    results.push({ name, src: path.join(safeRoot, name), cls, error: r.error || null, labels: r.labels || [] });
+    results.push({
+      name, src: path.join(safeRoot, name), cls, error: r.error || null,
+      labels: r.labels || [], thumb: r.thumb || null
+    });
   }
   return results;
 }
@@ -118,7 +121,12 @@ function planFromResults(instruction, safeRoot, results) {
     for (const it of items) {
       const dst = path.join(dir, it.name);
       security.assertSafe(dst, { allowRootItself: true });
-      plan.push({ action: 'move', src: it.src, dst, reason: `画面识别为「${folderName}」（依据 ${it.cls.label || '无明确标签'}），归入对应文件夹，文件名保持不变` });
+      plan.push({
+        action: 'move', src: it.src, dst,
+        // 供方案卡片展示：文件名 + 缩略图 + 识别类别，全部非敏感，便于用户肉眼判断是否勾选
+        fileName: it.name, thumb: it.thumb || null, targetFolder: folderName,
+        reason: `画面识别为「${folderName}」（依据 ${it.cls.label || '无明确标签'}），归入对应文件夹，文件名保持不变`
+      });
     }
     namedGroups.push({ name: folderName, key, count: items.length, files: items.map((x) => x.name) });
   }
@@ -144,7 +152,7 @@ function planFromResults(instruction, safeRoot, results) {
   return {
     plan, summary, reasons, decisions,
     parsed: { text: String(instruction || ''), imageClassify: true, target: null, filter: null, renameByContent: false, deleteRequested: false },
-    imageClassify: { groups: namedGroups, total: results.length, details: results.map((r) => ({ name: r.name, folder: FOLDERS[r.cls.key], label: r.cls.label, score: r.cls.score, error: r.error })) }
+    imageClassify: { groups: namedGroups, total: results.length, details: results.map((r) => ({ name: r.name, folder: FOLDERS[r.cls.key], label: r.cls.label, score: r.cls.score, error: r.error, thumb: r.thumb || null })) }
   };
 }
 
@@ -178,7 +186,8 @@ async function buildImageClassifyPlanAsync(instruction, rootDir, options = {}) {
     } else {
       const tfjs = require('./tfjs-classifier.cjs');
       const abs = names.map((n) => path.join(safeRoot, n));
-      recognized = await tfjs.classifyMany(abs, options.onProgress);
+      // 附带缩略图：方案卡片里直接显示每张图的样子，便于肉眼确认分类是否正确
+      recognized = await tfjs.classifyMany(abs, options.onProgress, { withThumb: true });
     }
   }
   return planFromResults(instruction, safeRoot, toResults(safeRoot, names, recognized));
