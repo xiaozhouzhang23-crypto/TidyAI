@@ -13,9 +13,13 @@ const security = require('./security.cjs');
 const FOLDERS = { animal: '动物', gem: '珠宝玉石', other: '其他图片' };
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tiff', '.tif', '.heic', '.heif']);
 
-// Vision 标签 → 类别。用边界匹配，避免 ring 误伤 string 之类。
-const ANIMAL_RE = /\b(cat|dog|kitten|puppy|canine|feline|animal|mammal|pet|wildlife|bird|fish|reptile|lion|tiger|bear|fox|wolf|horse|cow|sheep|goat|pig|rabbit|monkey|elephant|deer|squirrel|mouse|rat|snake|frog|turtle|duck|eagle|owl|parrot|chicken|rooster|猫|狗|动物)\b/i;
-const GEM_RE = /\b(jewelry|jewellery|jewel|necklace|ring|bracelet|earring|pendant|brooch|gemstone|gem|diamond|pearl|ruby|sapphire|emerald|topaz|opal|crystal|bead|ornament|accessory|gold|silver|platinum|treasure|首饰|珠宝|宝石|玉石|项链|戒指|手镯)\b/i;
+// 识别标签 → 类别。同时兼容 macOS Vision 的短标签（cat/dog）与
+// ImageNet 的学名长标签（golden retriever / tabby / diamond ring 等），用边界匹配避免误伤。
+const ANIMAL_RE = /\b(cat|cats|kitten|dog|dogs|puppy|canine|feline|animal|mammal|pet|wildlife|bird|birdhouse|fish|reptile|lion|tiger|bear|fox|wolf|horse|cow|sheep|goat|pig|rabbit|monkey|elephant|deer|squirrel|mouse|rat|snake|frog|turtle|duck|eagle|owl|parrot|chicken|rooster|retriever|hound|terrier|spaniel|pointer|shepherd|husky|poodle|collie|boxer|beagle|dachshund|chihuahua|pug|bulldog|labrador|tabby|persian|siamese|burmese|koala|kangaroo|wallaby|jellyfish|octopus|squid|lobster|crab|shrimp|whale|dolphin|orca|sea lion|penguin|flamingo|peacock|ostrich|hedgehog|hamster|guinea pig|marmoset|lemur|baboon|gorilla|chimpanzee|orangutan|zebra|giraffe|hippopotamus|rhinoceros|camel|llama|otter|beaver|badger|skunk|raccoon|moose|bison|ram|ewe|boar|stag|doe|goldfish|jellyfish|starfish|shellfish|catfish|codfish|salmon|trout|tuna|shark|eel|newt| salamander|猫|狗|动物)\b/i;
+// 珠宝玉石：ImageNet 中 jewel 相关词包括 necklace/ring/bracelet/earring/diamond 等。
+// 注意 "ringneck"（蛇）会被 GEM_RE 的 ring 边界误伤，但 ANIMAL_RE 也命中 snake，
+// classifyLabels 取置信度更高者，一般动物分更高；此处对 ring 加负向前瞻避开 ringneck。
+const GEM_RE = /\b(jewelry|jewellery|jewel|necklace|ring(?!neck)|bracelet|earring|pendant|brooch|gemstone|gem|diamond|pearl|ruby|sapphire|emerald|topaz|opal|crystal|bead|ornament|accessory|gold|silver|platinum|treasure|watch|necklace|torque|chain|首饰|珠宝|宝石|玉石|项链|戒指|手镯)\b/i;
 const MIN_SCORE = 0.12; // 低于此置信度不作为分类依据，避免低分标签误判
 
 // 把一组 Vision 标签映射到一个类别；同时返回命中的依据与置信度
@@ -71,28 +75,29 @@ function runClassifier(absPaths) {
   }).filter(Boolean);
 }
 
-// 供测试注入识别函数，避免依赖 Swift 二进制
-function buildImageClassifyPlan(instruction, rootDir, options = {}) {
+// 收集沙箱根目录下的图片文件（绝对路径 + 文件名）
+function collectImages(rootDir) {
   const safeRoot = security.assertSafe(rootDir, { allowRootItself: true });
   const entries = fs.readdirSync(safeRoot, { withFileTypes: true });
-  const images = entries.filter((e) => e.isFile() && IMAGE_EXT.has(path.extname(e.name).toLowerCase()))
+  const names = entries.filter((e) => e.isFile() && IMAGE_EXT.has(path.extname(e.name).toLowerCase()))
     .map((e) => e.name);
+  return { safeRoot, names };
+}
 
+// 把识别结果数组整理成 {name, src, cls, error, labels}，供计划生成共用
+function toResults(safeRoot, names, recognized) {
   const results = [];
-  if (images.length) {
-    const abs = images.map((n) => path.join(safeRoot, n));
-    const recognized = options.classifyFn
-      ? images.map((n, i) => options.classifyFn(n))
-      : runClassifier(abs);
-    // 按文件名对应回绝对路径
-    const byName = new Map(recognized.map((r) => [r.file, r]));
-    for (const name of images) {
-      const r = byName.get(name) || { file: name, labels: [], error: '未识别' };
-      const cls = classifyLabels(r.labels);
-      results.push({ name, src: path.join(safeRoot, name), cls, error: r.error || null, labels: r.labels || [] });
-    }
+  const byName = new Map(recognized.map((r) => [r.file, r]));
+  for (const name of names) {
+    const r = byName.get(name) || { file: name, labels: [], error: '未识别' };
+    const cls = classifyLabels(r.labels || []);
+    results.push({ name, src: path.join(safeRoot, name), cls, error: r.error || null, labels: r.labels || [] });
   }
+  return results;
+}
 
+// 由结果生成完整计划（同步、纯计算，不涉及识别）
+function planFromResults(instruction, safeRoot, results) {
   const groups = { animal: [], gem: [], other: [] };
   for (const r of results) groups[r.cls.key].push(r);
 
@@ -124,12 +129,12 @@ function buildImageClassifyPlan(instruction, rootDir, options = {}) {
 
   const decisions = {
     codeDecides: [
-      '调用 macOS 内置 Vision 框架在本地识别图片画面内容，不联网、不上传',
+      '在本地用随软件打包的轻量视觉模型识别图片画面内容，不联网、不上传，Windows / Mac 通用',
       '按动物 / 珠宝玉石 / 其他图片三类归纳识别标签',
       '只生成 create_dir 与 move，文件名一律保持原样，不删除任何文件'
     ],
     modelDecides: [
-      '图片识别由系统本地视觉模型完成，全程离线，数据不出本机'
+      '图片识别由本地视觉模型完成，全程离线，数据不出本机'
     ],
     stopWhen: [
       '所有分类与移动步骤执行完毕即结束，可一键撤销放回原位'
@@ -143,4 +148,39 @@ function buildImageClassifyPlan(instruction, rootDir, options = {}) {
   };
 }
 
-module.exports = { buildImageClassifyPlan, classifyLabels, runClassifier, classifierBin, FOLDERS, IMAGE_EXT };
+// 同步版（测试/注入用）：通过 options.classifyFn 注入识别函数，或走本地 Swift（Mac 可选加速）
+function buildImageClassifyPlan(instruction, rootDir, options = {}) {
+  const { safeRoot, names } = collectImages(rootDir);
+  let recognized = [];
+  if (names.length) {
+    if (options.classifyFn) {
+      recognized = names.map((n) => options.classifyFn(n));
+    } else {
+      const abs = names.map((n) => path.join(safeRoot, n));
+      recognized = runClassifier(abs);
+    }
+  }
+  return planFromResults(instruction, safeRoot, toResults(safeRoot, names, recognized));
+}
+
+// 异步版（跨平台主通道）：用纯 JS 的 TensorFlow.js 引擎识别，Windows / Intel Mac / Apple Silicon 通用
+async function buildImageClassifyPlanAsync(instruction, rootDir, options = {}) {
+  const { safeRoot, names } = collectImages(rootDir);
+  let recognized = [];
+  if (names.length) {
+    if (options.classifyFn) {
+      const fnResults = await Promise.resolve(names.map((n) => options.classifyFn(n)));
+      recognized = fnResults;
+    } else {
+      const tfjs = require('./tfjs-classifier.cjs');
+      const abs = names.map((n) => path.join(safeRoot, n));
+      recognized = await tfjs.classifyMany(abs);
+    }
+  }
+  return planFromResults(instruction, safeRoot, toResults(safeRoot, names, recognized));
+}
+
+module.exports = {
+  buildImageClassifyPlan, buildImageClassifyPlanAsync, classifyLabels,
+  runClassifier, classifierBin, collectImages, toResults, planFromResults, FOLDERS, IMAGE_EXT
+};

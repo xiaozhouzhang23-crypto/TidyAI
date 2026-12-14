@@ -17,6 +17,9 @@
     "dist:win": "electron-builder --win"
   },
   "dependencies": {
+    "@tensorflow-models/mobilenet": "^2.1.1",
+    "@tensorflow/tfjs": "^4.22.0",
+    "jimp": "^0.22.12",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -45,8 +48,8 @@
     ],
     "extraResources": [
       {
-        "from": "resources/image-classify",
-        "to": "image-classify"
+        "from": "models/mobilenet",
+        "to": "models/mobilenet"
       }
     ],
     "mac": {
