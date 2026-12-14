@@ -219,6 +219,7 @@ button.tag.move.moved{background:var(--ok-soft);border-color:var(--ok);color:var
 /* —— 首次启动隐私授权 Modal —— */
 /* 显眼的错误提示条：任何无法继续的操作都给出明确原因 */
 .toast{position:absolute;top:50px;left:50%;transform:translate(-50%,-12px);z-index:80;display:flex;align-items:center;gap:9px;max-width:80%;background:#dc2626;color:#fff;border-radius:10px;padding:10px 16px;font-size:12.5px;font-weight:500;line-height:1.5;box-shadow:0 10px 30px rgba(220,38,38,.3);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;text-align:center}
+.toast.success{background:#16a34a;box-shadow:0 10px 30px rgba(22,163,74,.3)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .toast .ti{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
 .mask{position:absolute;inset:0;background:rgba(17,20,28,.45);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:50}
@@ -359,9 +360,12 @@ S.sessions.forEach(s=>{
 const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 let toastTimer=null;
-function showToast(text){
+// type='success' 显示绿色对勾；默认（错误/提醒）显示红色感叹号
+function showToast(text,type){
   const t=$('toast');if(!t)return;
-  t.innerHTML='<span class="ti">!</span><span>'+esc(text)+'</span>';
+  const ok=type==='success';
+  t.classList.toggle('success',ok);
+  t.innerHTML='<span class="ti">'+(ok?'✓':'!')+'</span><span>'+esc(text)+'</span>';
   t.classList.add('on');
   if(toastTimer)clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove('on'),3200);
@@ -586,12 +590,21 @@ function pickMoveCategory(pid,sid,btn){
 function moveImageTo(pid,sid,cat){
   const m=S.msgs.find(x=>x.id===pid);if(!m)return;
   const st=m.steps.find(x=>x.id===sid);if(!st)return;
+  if(st.origFolder==null)st.origFolder=st.targetFolder; // 兼容旧会话
   if(st.targetFolder===cat){showToast('已在该分类');return}
-  st.targetFolder=cat;st.manualMoved=true;
-  st.title='归入「'+cat+'」 · '+st.imageFile;
-  st.detail='已手动改到「'+cat+'」，文件名保持不变';
+  st.targetFolder=cat;
+  // 移回 AI 原始识别分类：恢复原始描述、撤销「手动改到」标记；否则标记为手动改
+  if(cat===st.origFolder){
+    st.manualMoved=false;
+    st.title=(cat?('归入「'+cat+'」'):'归入对应文件夹')+' · '+st.imageFile;
+    st.detail=st.origDetail||'画面识别分类，文件名保持原样';
+  }else{
+    st.manualMoved=true;
+    st.title='归入「'+cat+'」 · '+st.imageFile;
+    st.detail='已手动改到「'+cat+'」，文件名保持不变';
+  }
   renderChatKeepScroll();
-  showToast('已把「'+st.imageFile+'」改到「'+cat+'」');
+  showToast('已把「'+st.imageFile+'」改到「'+cat+'」','success');
 }
 // 统一拦截「已处理 / 不存在」的方案，避免静默无响应
 function openPlan(pid){
@@ -1052,8 +1065,10 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
         // 图片内容分类：带上文件名 + 缩略图，界面里直接显示图片，方便肉眼确认
         if(p.fileName){
           s.imageFile=p.fileName; s.thumb=p.thumb||null; s.targetFolder=p.targetFolder||'';
+          s.origFolder=s.targetFolder; // 记住 AI 原始识别分类，移回时恢复原始描述
           s.title=(p.targetFolder?('归入「'+p.targetFolder+'」'):'归入对应文件夹')+' · '+p.fileName;
           s.detail=p.reason||'画面识别分类，文件名保持原样';
+          s.origDetail=s.detail;
         }else{
           s.title=p.reason||'移动文件到目标文件夹';s.detail='文件名保持原样';
         }
@@ -1120,20 +1135,30 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
   moveImageTo=function(pid,sid,cat){
     const m=S.msgs.find(x=>x.id===pid);if(!m)return;
     const st=m.steps.find(x=>x.id===sid);if(!st)return;
+    if(st.origFolder==null)st.origFolder=st.targetFolder; // 兼容旧会话
     if(st.targetFolder===cat){showToast('已在该分类');return}
+    const backToOriginal=(cat===st.origFolder);
     const rp=m.realPlan&&m.realPlan[sid];
     if(rp&&rp.action==='move'&&rp.dst){
+      if(rp.origReason==null)rp.origReason=rp.reason; // 记住原始识别描述
       const sep=rp.dst.indexOf('\\')>=0?'\\':'/';
       const parts=rp.dst.split(/[\\/]/);
       if(parts.length>=2){parts[parts.length-2]=cat;rp.dst=parts.join(sep)}
       rp.targetFolder=cat;
-      rp.reason='已手动改到「'+cat+'」，文件名保持不变';
+      rp.reason=backToOriginal?(rp.origReason||'画面识别分类，文件名保持原样'):'已手动改到「'+cat+'」，文件名保持不变';
     }
-    st.targetFolder=cat;st.manualMoved=true;
-    st.title='归入「'+cat+'」 · '+st.imageFile;
-    st.detail='已手动改到「'+cat+'」，文件名保持不变';
+    st.targetFolder=cat;
+    if(backToOriginal){
+      st.manualMoved=false;
+      st.title=(cat?('归入「'+cat+'」'):'归入对应文件夹')+' · '+st.imageFile;
+      st.detail=st.origDetail||'画面识别分类，文件名保持原样';
+    }else{
+      st.manualMoved=true;
+      st.title='归入「'+cat+'」 · '+st.imageFile;
+      st.detail='已手动改到「'+cat+'」，文件名保持不变';
+    }
     renderChatKeepScroll();
-    showToast('已把「'+st.imageFile+'」改到「'+cat+'」');
+    showToast('已把「'+st.imageFile+'」改到「'+cat+'」','success');
   };
 
   pickFolder=async function(){
