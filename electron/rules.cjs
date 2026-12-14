@@ -26,7 +26,7 @@ function wantsAutoNaming(text) {
   return /自动命名|自动起名|根据内容.{0,6}(建|命名|起).{0,4}文件夹|按内容.{0,6}(建|命名|起).{0,4}文件夹|读内容.{0,6}(建|命名|起).{0,4}文件夹|智能分组|自动分组/.test(String(text || ''));
 }
 
-// 图片内容分类：按画面内容把图片分到 动物 / 珠宝玉石 / 其他图片。
+// 图片内容分类：按画面内容把图片分到 风景 / 动物 / 食物 / 其他图片。
 // 必须出现「分类/归类/识别/按内容」等信号，且与「把图片放进某文件夹」这种按类型归类区分开。
 function wantsImageClassify(text) {
   const t = String(text || '');
@@ -206,7 +206,7 @@ function buildPlan(instruction, rootDir, options) {
   if (wantsArchive(instruction)) return buildArchivePlan(instruction, rootDir);
   // 自动命名文件夹：读内容起文件夹名，文件名保持原样
   if (wantsAutoNaming(instruction)) return buildAutoNamePlan(instruction, rootDir);
-  // 图片内容分类：本地 Vision 识别画面，归入 动物 / 珠宝玉石 / 其他图片
+  // 图片内容分类：本地视觉模型识别画面，归入 风景 / 动物 / 食物 / 其他图片
   if (wantsImageClassify(instruction)) return buildImageClassifyPlan(instruction, rootDir, options || {});
 
   const parsed = parseInstruction(instruction);

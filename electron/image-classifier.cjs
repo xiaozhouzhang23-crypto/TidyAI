@@ -4,68 +4,72 @@ const { spawnSync } = require('node:child_process');
 const security = require('./security.cjs');
 
 // ---------------------------------------------------------------
-// 图片内容分类：调用 macOS 内置 Vision 框架的本地识别工具，
-// 把图片按画面内容归入「动物 / 珠宝玉石 / 其他图片」三个文件夹。
+// 图片内容分类：用随软件打包的本地视觉模型识别画面，
+// 把图片按画面内容归入「风景 / 动物 / 食物 / 其他图片」四个文件夹。
 // 纯本地运行，不联网、不上传任何图片；只生成 create_dir + move，
 // 绝不改名、绝不删除，全部步骤可一键撤销。
 // ---------------------------------------------------------------
 
-const FOLDERS = { animal: '动物', gem: '珠宝玉石', other: '其他图片' };
+const FOLDERS = { scenery: '风景', animal: '动物', food: '食物', other: '其他图片' };
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tiff', '.tif', '.heic', '.heif']);
 
 // ---------------------------------------------------------------
-// 识别标签 → 类别。ImageNet 的标签是细粒度学名（Pomeranian / bolo tie / chain），
-// 不能只匹配 cat/dog 几个词。这里用「多标签加权投票」：把一组标签里所有动物词、
-// 所有珠宝词的分数分别累加，谁的总证据强就判谁。实测 11 张真实照片从 4/11 提升到 10/11。
+// 识别标签 → 类别。ImageNet 的标签是细粒度学名（Pomeranian / pizza / valley），
+// 不能只匹配几个词。这里用「多标签加权投票」：把一组标签里风景、动物、食物
+// 各自的分数分别累加，谁的总证据强就判谁，都不足阈值则归入「其他图片」。
+// ImageNet 对风景/食物/动物的识别能力远强于珠宝，实测命中率很高。
 //
-// 三个词库：
-//   ANIMAL_CORE_RE  明确的动物（含 ImageNet 全部常见犬种/猫科）——强证据
-//   REPTILE_RE      爬行/两栖/虫类——宝石纹理常被 ImageNet 误认成蛇/变色龙，故降权
-//   GEM_RE          珠宝玉石（含 ImageNet 实际会输出的 bolo tie/chain/hair slide 等）
-//   CHAIN_RE        链状/串珠物——珠串项链常被误认成蛇，作为珠宝的强补充信号
+// 四个词库：
+//   SCENERY_RE      自然风景（山川湖海、天空云霞、树林花草、沙漠瀑布等）
+//   ANIMAL_CORE_RE  动物（含 ImageNet 常见犬种/猫科/爬行/水族/鸟类）
+//   REPTILE_RE      爬行/两栖/虫类——也是动物，正常计入
+//   FOOD_RE         食物（披萨、汉堡、水果、蔬菜、甜点、饮品等）
 // ---------------------------------------------------------------
+const SCENERY_RE = /\b(valley|cliff|seashore|beach|sandbar|promontory|coast|shore|mountain|alp|volcano|glacier|canyon|ravine|gorge|lake|lakeside|pond|river|stream|waterfall|reservoir|lagoon|bay|island|islet|peninsula|archipelago|atoll|reef|cliff|field|farmland|meadow|pasture|prairie|savanna|desert|dune|oasis|sky|cloud|rainbow|aurora|sunset|sunrise|horizon|forest|woods|woodland|grove|jungle|tree|oak|maple|pine|palm|cactus|flower|blossom|daisy|rose|tulip|sunflower|orchid|garden|park|landscape|scenery|scenic|geyser|hot spring|crater|marsh|swamp|bog|moor|water|snow|sand|rock|stone|风景|山川|山谷|大海|海滩|湖泊|河流|瀑布|森林|草原|沙漠|天空|云|花海|公园|风景)\b/i;
 const REPTILE_RE = /\b(chameleon|chamaeleon|snake|viper|sidewinder|gecko|lizard|turtle|terrapin|tortoise|centipede|mamba|python|boa|cobra|alligator|crocodile|newt|salamander|frog|toad|scorpion|spider|beetle|snail|slug|worm|nematode|isopod|chiton|crab|ringneck)\b/i;
 const ANIMAL_CORE_RE = /\b(cat|cats|kitten|dog|dogs|puppy|pomeranian|pekinese|pekingese|peke|papillon|corgi|spaniel|terrier|retriever|chihuahua|husky|poodle|collie|boxer|beagle|dachshund|pug|bulldog|labrador|tabby|persian|siamese|burmese|shih|maltese|lhasa|chow|samoyed|malamute|sheepdog|setter|pointer|shepherd|canine|feline|animal|mammal|pet|wildlife|bird|birdhouse|fish|lion|tiger|bear|fox|wolf|horse|cow|sheep|goat|pig|rabbit|monkey|elephant|deer|squirrel|mouse|rat|duck|eagle|owl|parrot|chicken|rooster|koala|kangaroo|wallaby|jellyfish|octopus|squid|lobster|shrimp|whale|dolphin|orca|sea lion|penguin|flamingo|peacock|ostrich|hedgehog|hamster|ferret|weasel|guinea pig|marmoset|lemur|baboon|gorilla|chimpanzee|orangutan|zebra|giraffe|hippopotamus|rhinoceros|camel|llama|otter|beaver|badger|skunk|raccoon|moose|bison|ram|ewe|boar|stag|doe|goldfish|starfish|shellfish|catfish|codfish|salmon|trout|tuna|shark|eel|猫|狗|动物)\b/i;
-const GEM_RE = /\b(jewelry|jewellery|jewel|necklace|ring(?!neck)|bracelet|earring|pendant|brooch|gemstone|gem|diamond|pearl|ruby|sapphire|emerald|topaz|opal|crystal|bead|ornament|accessory|gold|silver|platinum|treasure|watch|torque|chain|bolo|bola|tie|hair slide|bottlecap|loupe|breastplate|locket|medallion|buckle|首饰|珠宝|宝石|玉石|项链|戒指|手镯)\b/i;
-const CHAIN_RE = /\b(chain|necklace|bead|bolo|bola|knot|torque|medallion|locket)\b/i;
-const REPTILE_WEIGHT = 0.4; // 爬行动物置信度打折（避免宝石纹理误判成蛇）
-const CHAIN_STRONG = 0.13; // 链状物累加到此值即视为珠串/项链的强信号
+const FOOD_RE = /\b(pizza|hotdog|hot dog|hamburger|cheeseburger|sandwich|burrito|taco|baguette|bagel|pretzel|bread|toast|biscuit|cookie|cupcake|muffin|brownie|donut|doughnut|cake|pie|pancake|waffle|croissant|cheese|cheddar|butter|egg|omelette|bacon|sausage|steak|meatloaf|roast|chops|rib|pork|lamb|pasta|spaghetti|lasagna|noodle|ramen|macaroni|rice|sushi|curry|soup|stew|salad|guacamole|salsa|ketchup|mustard|mayonnaise|peanut butter|honey|jam|syrup|sugar|candy|lollipop|toffee|chocolate|ice cream|ice lolly|popsicle|gelato|coffee|espresso|cappuccino|latte|tea|teapot|beer|wine|champagne|cocktail|lemonade|juice|soda|milkshake|apple|Granny Smith|orange|banana|grape|strawberry|blueberry|raspberry|watermelon|cantaloupe|melon|peach|pear|plum|cherry|apricot|mango|papaya|pineapple|lemon|lime|avocado|jackfruit|coconut|pomegranate|persimmon|fig|date|tomato|potato|carrot|onion|garlic|corn|cucumber|broccoli|cauliflower|cabbage|lettuce|celery|asparagus|pepper|mushroom|pumpkin|eggplant|radish|bean|pea|nut|almond|walnut|cashew|peanut|raisin|fruit|vegetable|meal|dish|cuisine|food|breakfast|lunch|dinner|snack|dessert|食物|美食|水果|蔬菜|蛋糕|面包|披萨|汉堡|咖啡|奶茶|饮料|糖果)\b/i;
+// 容器类标签（杯子/壶/瓶/盘）虽含 coffee/tea 等词，但画面主体是器皿，归「其他图片」
+const CONTAINER_RE = /\b(mug|cup|teacup|teapot|pitcher|jug|glassware|water bottle|wine bottle|vase|bowl|plate|saucer)\b/i;
 const MIN_SCORE = 0.01;    // 极低分噪音过滤；是否成立由下方累加分数阈值决定
+const CLASSIFY_THRESHOLD = 0.12; // 某一类累加证据达到此值才判定成立
 
 // 把一组（Top-N）标签映射到类别；返回 {key, label, score}。
-// 采用多标签加权投票而非只看单个最高标签：珠宝的多个弱线索累加后能压过单个动物误判。
+// 四类加权投票：风景、动物、食物分别累加分数，最高且过阈值者胜出，否则「其他图片」。
+// 注意 "hot dog" 同时含 dog（动物）与 hotdog（食物），按食物计，避免热狗被判成动物。
 function classifyLabels(labels) {
   const list = Array.isArray(labels) ? labels : [];
-  let animal = 0, reptile = 0, gem = 0, chain = 0;
-  let topAnimal = null, topGem = null;
+  let scenery = 0, animal = 0, food = 0;
+  let topScenery = null, topAnimal = null, topFood = null;
   for (const l of list) {
     const id = String(l.id || '');
     const score = Number(l.score) || 0;
     if (score < MIN_SCORE) continue;
-    const isReptile = REPTILE_RE.test(id);
-    if (isReptile) {
-      reptile += score;
-      if (!topAnimal || score > topAnimal.score) topAnimal = { id, score };
-    } else if (ANIMAL_CORE_RE.test(id)) {
+    const isFood = FOOD_RE.test(id) && !CONTAINER_RE.test(id);
+    const isAnimal = REPTILE_RE.test(id) || ANIMAL_CORE_RE.test(id);
+    // "hot dog"/"hotdog" 命中动物词 dog，但明确是食物，动物证据不计
+    const isHotDog = /\b(hot dog|hotdog)\b/i.test(id);
+    if (isFood) {
+      food += score;
+      if (!topFood || score > topFood.score) topFood = { id, score };
+    }
+    if (isAnimal && !(isHotDog && isFood)) {
       animal += score;
       if (!topAnimal || score > topAnimal.score) topAnimal = { id, score };
     }
-    // 同时含爬行类词的标签（如 "ring snake"/"ringneck snake"）明确是动物，
-    // 即使含 ring 等珠宝词也不计入珠宝证据，避免蛇被误判成戒指。
-    if (!isReptile && GEM_RE.test(id)) {
-      gem += score;
-      if (!topGem || score > topGem.score) topGem = { id, score };
+    if (SCENERY_RE.test(id)) {
+      scenery += score;
+      if (!topScenery || score > topScenery.score) topScenery = { id, score };
     }
-    if (!isReptile && CHAIN_RE.test(id)) chain += score;
   }
-  const animalScore = animal + reptile * REPTILE_WEIGHT;
-  // 珠串/项链的链条纹理常被识别成蛇：链状物强信号 + 有任何珠宝线索时，判珠宝
-  if (chain >= CHAIN_STRONG && gem > 0.05) {
-    return { key: 'gem', label: topGem ? topGem.id : null, score: gem };
+  const best = [
+    { key: 'food', score: food, top: topFood },
+    { key: 'animal', score: animal, top: topAnimal },
+    { key: 'scenery', score: scenery, top: topScenery }
+  ].sort((a, b) => b.score - a.score)[0];
+  if (best && best.score >= CLASSIFY_THRESHOLD) {
+    return { key: best.key, label: best.top ? best.top.id : null, score: best.score };
   }
-  if (gem > animalScore) return { key: 'gem', label: topGem ? topGem.id : null, score: gem };
-  if (animalScore >= 0.12) return { key: 'animal', label: topAnimal ? topAnimal.id : null, score: animalScore };
-  if (gem >= 0.12) return { key: 'gem', label: topGem ? topGem.id : null, score: gem };
   const top = list[0];
   return { key: 'other', label: top ? top.id : null, score: top ? Number(top.score) || 0 : 0 };
 }
@@ -126,14 +130,14 @@ function toResults(safeRoot, names, recognized) {
 
 // 由结果生成完整计划（同步、纯计算，不涉及识别）
 function planFromResults(instruction, safeRoot, results) {
-  const groups = { animal: [], gem: [], other: [] };
+  const groups = { scenery: [], animal: [], food: [], other: [] };
   for (const r of results) groups[r.cls.key].push(r);
 
   const plan = [];
   const reasons = [];
   const namedGroups = [];
 
-  for (const key of ['animal', 'gem', 'other']) {
+  for (const key of ['scenery', 'animal', 'food', 'other']) {
     const items = groups[key];
     if (!items.length) continue;
     const folderName = FOLDERS[key];
@@ -163,7 +167,7 @@ function planFromResults(instruction, safeRoot, results) {
   const decisions = {
     codeDecides: [
       '在本地用随软件打包的轻量视觉模型识别图片画面内容，不联网、不上传，Windows / Mac 通用',
-      '按动物 / 珠宝玉石 / 其他图片三类归纳识别标签',
+      '按风景 / 动物 / 食物 / 其他图片四类归纳识别标签',
       '只生成 create_dir 与 move，文件名一律保持原样，不删除任何文件'
     ],
     modelDecides: [

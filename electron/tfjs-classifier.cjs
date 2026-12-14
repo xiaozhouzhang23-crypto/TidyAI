@@ -180,8 +180,8 @@ async function classifyMany(paths, onProgress, options = {}) {
     let thumb = null;
     let error = null;
     try {
-      // 取 Top-15：珠宝类在 ImageNet 里分数低且分散，需要更多标签供加权投票；
-      // 只看 Top-5 会把 necklace/chain 等弱线索漏掉（实测准确率从 4/11 提升到 10/11）。
+      // 取 Top-15：多标签加权投票需要足够多的候选标签参与，
+      // 让风景/动物/食物各自的线索都能进入，避免漏掉排位靠后的有效类别词。
       const topK = options.topK || 15;
       const r = await withTimeout(
         options.withThumb ? classifyOneWithThumb(p, topK) : classifyOne(p, topK).then((labels) => ({ labels, thumb: null })),
