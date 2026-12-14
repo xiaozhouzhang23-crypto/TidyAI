@@ -7,6 +7,7 @@ const { executePlanAsync, rollbackTask } = require('./executor.cjs');
 const { planWithFallback } = require('./ai-gateway.cjs');
 const { wantsRename } = require('./rules.cjs');
 const { applyNameSelections } = require('./naming-select.cjs');
+const { countPending, clearPending } = require('./pending.cjs');
 
 const isDev = !app.isPackaged;
 const DEV_URL = 'http://localhost:5173';
@@ -221,6 +222,27 @@ ipcMain.handle('task:rollback', (_e, taskId) => {
 ipcMain.handle('log:list', (_e, taskId) => {
   if (taskId) return getDb().prepare('SELECT * FROM action_logs WHERE task_id = ? ORDER BY step_index').all(taskId);
   return getDb().prepare('SELECT * FROM action_logs ORDER BY id DESC').all();
+});
+
+// ---------- 「待清理」文件夹：统计与永久清空 ----------
+// 只统计/删除指定授权根目录下「待清理」文件夹里的文件，不碰其它任何文件。
+ipcMain.handle('pending:count', (_e, rootDir) => {
+  try {
+    security.assertSafe(rootDir, { allowRootItself: true });
+    return { count: countPending(rootDir) };
+  } catch (e) {
+    return { count: 0, error: e.message };
+  }
+});
+
+ipcMain.handle('pending:clear', (_e, rootDir) => {
+  try {
+    // 二次确认由 UI 负责；这里再做一次沙箱守卫，确保 rootDir 在授权范围内
+    security.assertSafe(rootDir, { allowRootItself: true });
+    return { ok: true, ...clearPending(rootDir) };
+  } catch (e) {
+    return { ok: false, removed: 0, names: [], error: e.message };
+  }
 });
 
 ipcMain.handle('app:ping', () => ({ ok: true, time: Date.now() }));

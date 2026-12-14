@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('tidyai', {
   taskExecute: (id, options) => call('task:execute', id, options),
   taskRollback: (id) => call('task:rollback', id),
   logList: (taskId) => call('log:list', taskId),
+  pendingCount: (rootDir) => call('pending:count', rootDir),
+  pendingClear: (rootDir) => call('pending:clear', rootDir),
   // 订阅执行进度：打开文件夹事件 + 每一步完成事件（只读，不暴露发送能力）
   onTaskProgress: (callback) => {
     const listener = (_event, payload) => callback(payload);
