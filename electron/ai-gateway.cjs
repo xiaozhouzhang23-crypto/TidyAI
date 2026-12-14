@@ -63,7 +63,10 @@ async function planWithFallback(instruction, rootDir, options = {}) {
   // 图片画面分类：走跨平台纯 JS 识别（异步加载本地模型），强制离线
   if (wantsImageClassify(instruction)) {
     const { buildImageClassifyPlanAsync } = require('./image-classifier.cjs');
-    const result = await buildImageClassifyPlanAsync(instruction, rootDir, options);
+    const result = await buildImageClassifyPlanAsync(instruction, rootDir, {
+      ...options,
+      onProgress: options.onProgress
+    });
     return {
       plan: result.plan, summary: result.summary, reasons: result.reasons,
       decisions: result.decisions, parsed: result.parsed,

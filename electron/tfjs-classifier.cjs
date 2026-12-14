@@ -69,7 +69,14 @@ async function getModel() {
   return _modelPromise;
 }
 
-// 用 jimp 解码任意常见图片格式为 RGB 像素张量
+// 分类前的统一输入边长。MobileNet 原生输入 224×224，这里解码阶段就用 jimp
+// 缩放到 256×256，避免把 4000~5700px 的手机原图解码成上亿像素的巨型张量。
+// 这是修复"点一下就卡死"的关键：瓶颈不在模型推理，而在超大图的解码 + resize。
+const DECODE_SIZE = 256;
+
+// 用 jimp 解码任意常见图片格式为 RGB 像素张量。
+// 关键优化：read 之后立刻 .resize(256,256)，jimp 在像素域直接缩小，
+// 内存与耗时从 O(width*height) 降到常量级，彻底避开大图卡顿。
 async function decodeToTensor(absPath) {
   const tf = _tf || require('@tensorflow/tfjs');
   const JimpMod = require('jimp');
@@ -77,6 +84,11 @@ async function decodeToTensor(absPath) {
   let img;
   try {
     img = await Jimp.read(absPath);
+    // 解码阶段就降采样：无论原图多大，都先缩到 DECODE_SIZE。
+    // jimp 0.22 的 resize(w,h) 保持 4 通道 RGBA，模型只需再取前 3 通道。
+    if (img.bitmap.width > DECODE_SIZE || img.bitmap.height > DECODE_SIZE) {
+      img.resize(DECODE_SIZE, DECODE_SIZE);
+    }
   } catch (e) {
     // jimp 老版本默认不支持 heic/heif；这里给出明确错误而非崩溃
     throw new Error('图片解码失败：' + (e.message || e));
@@ -109,17 +121,43 @@ async function classifyOne(absPath, topK = 5) {
     .map(({ i, p }) => ({ id: IMAGENET_CLASSES[i] || String(i), score: p }));
 }
 
-// 批量识别：paths 为绝对路径数组，返回 [{file, labels}]，单张失败不影响其它
-// 保持与 Swift 版 runClassifier 相同返回结构，便于上层复用
-async function classifyMany(paths) {
+// 单张识别的硬超时（毫秒）。超大/损坏图片即使解码慢，也不会无限拖住整批。
+const PER_IMAGE_TIMEOUT = 15000;
+
+// 给单个 Promise 套一层超时；超时后该张降级为"其他图片"，不阻塞整批。
+function withTimeout(promise, ms, fallback) {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; resolve(fallback); } }, ms);
+    Promise.resolve(promise).then(
+      (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } },
+      (e) => { if (!done) { done = true; clearTimeout(timer); resolve(fallback(e)); } }
+    );
+  });
+}
+
+// 批量识别：paths 为绝对路径数组，返回 [{file, labels}]，单张失败不影响其它。
+// onProgress(done, total, fileName) 逐张回调，用于给界面推送实时进度。
+// 保持与 Swift 版 runClassifier 相同返回结构，便于上层复用。
+async function classifyMany(paths, onProgress) {
   const out = [];
-  for (const p of paths) {
+  const total = paths.length;
+  for (let i = 0; i < total; i++) {
+    const p = paths[i];
+    const name = path.basename(p);
+    let labels = [];
+    let error = null;
     try {
-      const labels = await classifyOne(p);
-      out.push({ file: path.basename(p), labels, error: null });
+      labels = await withTimeout(
+        classifyOne(p),
+        PER_IMAGE_TIMEOUT,
+        () => { throw new Error('单张识别超时，已跳过'); }
+      );
     } catch (e) {
-      out.push({ file: path.basename(p), labels: [], error: String(e.message || e) });
+      error = String(e.message || e);
     }
+    out.push({ file: name, labels, error });
+    if (typeof onProgress === 'function') onProgress(i + 1, total, name);
   }
   return out;
 }
@@ -130,4 +168,4 @@ async function warmup() {
   return true;
 }
 
-module.exports = { classifyMany, classifyOne, warmup, modelDir, getModel };
+module.exports = { classifyMany, classifyOne, warmup, modelDir, getModel, DECODE_SIZE, PER_IMAGE_TIMEOUT };

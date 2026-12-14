@@ -163,7 +163,8 @@ function buildImageClassifyPlan(instruction, rootDir, options = {}) {
   return planFromResults(instruction, safeRoot, toResults(safeRoot, names, recognized));
 }
 
-// 异步版（跨平台主通道）：用纯 JS 的 TensorFlow.js 引擎识别，Windows / Intel Mac / Apple Silicon 通用
+// 异步版（跨平台主通道）：用纯 JS 的 TensorFlow.js 引擎识别，Windows / Intel Mac / Apple Silicon 通用。
+// options.onProgress(done, total, fileName) 逐张回调，用于给界面推送实时进度。
 async function buildImageClassifyPlanAsync(instruction, rootDir, options = {}) {
   const { safeRoot, names } = collectImages(rootDir);
   let recognized = [];
@@ -171,10 +172,13 @@ async function buildImageClassifyPlanAsync(instruction, rootDir, options = {}) {
     if (options.classifyFn) {
       const fnResults = await Promise.resolve(names.map((n) => options.classifyFn(n)));
       recognized = fnResults;
+      if (typeof options.onProgress === 'function') {
+        names.forEach((n, i) => options.onProgress(i + 1, names.length, n));
+      }
     } else {
       const tfjs = require('./tfjs-classifier.cjs');
       const abs = names.map((n) => path.join(safeRoot, n));
-      recognized = await tfjs.classifyMany(abs);
+      recognized = await tfjs.classifyMany(abs, options.onProgress);
     }
   }
   return planFromResults(instruction, safeRoot, toResults(safeRoot, names, recognized));

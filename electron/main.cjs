@@ -118,9 +118,18 @@ ipcMain.handle('dir:read', (_e, dirPath) => {
 
 // ---------- 任务 ----------
 // 意图理解：在线失败自动降级到离线规则，UI 通过 notice 显示断网提示
-ipcMain.handle('task:plan', async (_e, instruction, rootDir, options) => {
+ipcMain.handle('task:plan', async (event, instruction, rootDir, options) => {
   const safeRoot = security.assertSafe(rootDir, { allowRootItself: true });
-  return planWithFallback(instruction, safeRoot, options || {});
+  // 图片识别逐张推送进度：让界面显示"正在识别第 X/Y 张"，避免误以为卡死。
+  const onProgress = (done, total, fileName) => {
+    try {
+      event.sender.send('task:progress', {
+        phase: 'plan-progress', done, total,
+        fileName: fileName ? path.basename(String(fileName)) : ''
+      });
+    } catch {}
+  };
+  return planWithFallback(instruction, safeRoot, { ...(options || {}), onProgress });
 });
 
 ipcMain.handle('task:create', (_e, instruction, plan, selections) => {
