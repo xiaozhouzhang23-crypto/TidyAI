@@ -60,7 +60,11 @@ function executeStep(step) {
     }
     case 'move': {
       const src = assertSafe(step.src);
+      // 目标文件夹可能尚不存在（如用户在方案里手动把图片改到别的分类）。
+      // assertSafe 已能校验待创建路径（用最深已存在祖先的 realpath 拼接），
+      // 校验通过后建好父目录再移动，兼顾安全与"移到新分类"的场景。
       const dst = assertSafe(step.dst, { allowRootItself: false });
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.renameSync(src, dst);
       return { src, dst };
     }

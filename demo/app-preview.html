@@ -62,7 +62,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .msg.user .bubble{background:var(--user);border-radius:12px 12px 3px 12px;padding:9px 14px;max-width:80%;font-size:13px;line-height:1.65}
 .plan-card{margin-top:10px;border:1px solid var(--line);border-radius:11px;padding:13px 15px;background:var(--bg)}
 .plan-card .ph{font-size:12px;color:var(--ink2);margin-bottom:10px;font-weight:500}
-.tree{border-left:1px solid var(--line);margin-left:6px;padding-left:14px;display:flex;flex-direction:column;gap:11px}
+.tree{border-left:1px solid var(--line);margin-left:6px;padding-left:14px;display:flex;flex-direction:column;gap:11px;max-height:min(420px,46vh);overflow-y:auto;padding-right:5px}
+.tree::-webkit-scrollbar{width:6px}.tree::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
 .tree-node{position:relative}
 .tree-node:before{content:"";position:absolute;left:-18px;top:9px;width:8px;height:1px;background:var(--line)}
 .tree-node .tn-head{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px}
@@ -72,6 +73,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .tag{font-size:10px;padding:1px 7px;border-radius:9px;background:var(--line2);color:var(--ink2);white-space:nowrap}
 .tag.rename{background:var(--brand-soft);color:var(--brand)}
 .tag.delete{background:var(--danger-soft);color:var(--danger)}
+button.tag.move{border:1px solid var(--brand);background:var(--brand-soft);color:var(--brand);cursor:pointer;font-family:inherit;font-size:10px;transition:background .15s}
+button.tag.move:hover{background:var(--brand);color:#fff}
+button.tag.move.moved{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+/* 分类选择浮层 */
+.move-pop{position:absolute;z-index:60;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:7px;min-width:150px}
+.move-pop .mp-title{font-size:10px;color:var(--ink3);padding:3px 8px 6px}
+.move-pop button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:7px 9px;font:inherit;font-size:12px;color:var(--ink);cursor:pointer}
+.move-pop button:hover{background:var(--brand-soft);color:var(--brand)}
+.move-pop button.cur{color:var(--brand);font-weight:600}
+.move-pop button .mv-check{float:right;color:var(--brand)}
 .tn-detail{font-size:11px;color:var(--ink3);margin:3px 0 0 38px}
 .rename-box{margin:6px 0 0 38px;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fafbff}
 .rn-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px}
@@ -317,7 +328,7 @@ const DEFAULT_PHRASES=[
   '把这些文件按内容重命名',
   '把图片和截图放进「照片」文件夹',
   '挑出所有 PDF 放进「参考资料」文件夹',
-  '把这些图片按内容分类'
+  '识别文件中的图片并分类'
 ];
 // 归档优先于删除：它只移动不删除，全部可撤销
 const ARCHIVE_RE=/归档|去重|按课程|(?:重复|多份|一样的|相同的|副本|同一份).{0,16}(?:删除|删掉|删去|清理|清掉|清除|移除|去掉|去除|保留|只留|留下|留着|留一个)|(?:删除|删掉|删去|清理|清掉|清除|移除|去掉|去除).{0,16}(?:重复|多份|一样的|相同的|副本|同一份)|(?:保留|只留|留下|留着).{0,10}(?:最新|新版|新的|最终版?|定稿|一份|一个)/;
@@ -329,7 +340,7 @@ const IMAGE_CLASSIFY_RE=(()=>{const hasImage=/图片|照片|图像|相片|image|
 const SMART_RE=/按内容重命名|重命名文件|修改文件名|给文件.{0,4}改名/;
 const STEP_ICON={create_dir:'＋',rename:'✎',move:'→',delete:'⌫'};
 const STEP_TAG={create_dir:'新建',rename:'重命名',move:'移动',delete:'删除'};
-function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v3'));return Array.isArray(v)&&v.length?v:DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
+function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v3'));if(Array.isArray(v)&&v.length){return v.map(x=>x==='把这些图片按内容分类'?'识别文件中的图片并分类':x)}return DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
 function savePhrases(){try{localStorage.setItem('tidyai_phrases_v3',JSON.stringify(S.phrases))}catch(e){}}
 function loadRecords(){try{const v=JSON.parse(localStorage.getItem('tidyai_records'));return Array.isArray(v)?v:[]}catch(e){return []}}
 function saveRecords(){try{localStorage.setItem('tidyai_records',JSON.stringify(S.records))}catch(e){}}
@@ -537,7 +548,50 @@ function renderStep(pid,s){
   }
   // 命名选项：与批量重命名展开行使用完全相同的卡片
   if(Array.isArray(s.opts)&&s.opts.length)extra+=namePickCardHtml(pid,s);
-  return '<div class="tree-node'+(s.danger?' danger':'')+'" data-step="'+s.id+'"><label class="tn-head"><input type="checkbox" '+(s.sel?'checked':'')+' onchange="toggleStep('+pid+','+s.id+',this.checked)"><span class="tn-ic">'+STEP_ICON[s.action]+'</span><span class="tn-title">'+esc(s.title)+'</span><span class="tag '+s.action+'">'+STEP_TAG[s.action]+'</span></label>'+extra+'</div>';
+  // 图片分类步骤：把「移动」做成可点击按钮，允许手动改到别的分类文件夹
+  let tagHtml='<span class="tag '+s.action+'">'+STEP_TAG[s.action]+'</span>';
+  if(s.action==='move'&&s.imageFile){
+    const moved=s.manualMoved?' moved':'';
+    tagHtml='<button type="button" class="tag move'+moved+'" title="改到其它分类" onclick="event.preventDefault();event.stopPropagation();openMovePop(this,'+pid+','+s.id+')">'+STEP_TAG[s.action]+' ▾</button>';
+  }
+  return '<div class="tree-node'+(s.danger?' danger':'')+'" data-step="'+s.id+'"><label class="tn-head"><input type="checkbox" '+(s.sel?'checked':'')+' onchange="toggleStep('+pid+','+s.id+',this.checked)"><span class="tn-ic">'+STEP_ICON[s.action]+'</span><span class="tn-title">'+esc(s.title)+'</span>'+tagHtml+'</label>'+extra+'</div>';
+}
+// —— 图片分类：点「移动」弹出目标分类选择，用户可手动纠正识别错误 ——
+const IMAGE_CATEGORIES=['风景','动物','食物','其他图片'];
+function closeMovePop(){document.querySelectorAll('.move-pop').forEach(e=>e.remove())}
+function openMovePop(btn,pid,sid){
+  closeMovePop();
+  const m=S.msgs.find(x=>x.id===pid);if(!m)return;
+  const st=m.steps.find(x=>x.id===sid);if(!st)return;
+  const pop=document.createElement('div');pop.className='move-pop';
+  pop.innerHTML='<div class="mp-title">改到分类</div>'+IMAGE_CATEGORIES.map(c=>
+    '<button data-cat="'+esc(c)+'" class="'+(c===st.targetFolder?'cur':'')+'" onclick="pickMoveCategory('+pid+','+sid+',this)">'+esc(c)+(c===st.targetFolder?'<span class="mv-check">✓</span>':'')+'</button>'
+  ).join('');
+  document.body.appendChild(pop);
+  const r=btn.getBoundingClientRect();
+  let left=r.right-pop.offsetWidth, top=r.bottom+5;
+  if(left<8)left=8;
+  if(top+pop.offsetHeight>window.innerHeight-8)top=r.top-pop.offsetHeight-5;
+  pop.style.left=(window.scrollX+left)+'px';
+  pop.style.top=(window.scrollY+top)+'px';
+  setTimeout(()=>document.addEventListener('click',closeMovePopOnce,{once:true}),0);
+}
+function closeMovePopOnce(e){if(e.target.closest&&e.target.closest('.move-pop'))return;closeMovePop()}
+function pickMoveCategory(pid,sid,btn){
+  const cat=btn.getAttribute('data-cat');
+  closeMovePop();
+  moveImageTo(pid,sid,cat);
+}
+// 演示态：仅改界面；真实模式会被适配层覆盖为同时改 realPlan 的 dst
+function moveImageTo(pid,sid,cat){
+  const m=S.msgs.find(x=>x.id===pid);if(!m)return;
+  const st=m.steps.find(x=>x.id===sid);if(!st)return;
+  if(st.targetFolder===cat){showToast('已在该分类');return}
+  st.targetFolder=cat;st.manualMoved=true;
+  st.title='归入「'+cat+'」 · '+st.imageFile;
+  st.detail='已手动改到「'+cat+'」，文件名保持不变';
+  renderChatKeepScroll();
+  showToast('已把「'+st.imageFile+'」改到「'+cat+'」');
 }
 // 统一拦截「已处理 / 不存在」的方案，避免静默无响应
 function openPlan(pid){
@@ -634,7 +688,7 @@ function renderMsg(m){
   if(m.kind==='progress'){
     const done=m.done||0,total=m.total||0;
     const pct=total?Math.round(done/total*100):0;
-    inner+='<div class="plan-progress"><div class="pp-head"><span class="pp-spin"></span><span>'+esc(m.text||'正在识别图片内容…')+'</span></div>'+
+    inner+='<div class="plan-progress"><div class="pp-head"><span class="pp-spin"></span><span>'+esc(m.text||'正在识别图片…')+'</span></div>'+
       '<div class="pp-bar"><div class="pp-fill" style="width:'+pct+'%"></div></div>'+
       '<div class="pp-meta">'+(total?('已识别 '+done+' / '+total+' 张'):'正在加载本地识别模型…')+(m.fileName?' · '+esc(m.fileName):'')+'</div></div>';
   }
@@ -1030,7 +1084,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       S.cur=S.folders.length?S.folders[0].id:null;
     }catch(e){S.folders=[]}
   }
-  const _pickFolder=pickFolder, _removeF=removeF, _send=send, _execPlan=execPlan, _undo=undo, _doClearPending=doClearPending, _refreshFolder=refreshFolder;
+  const _pickFolder=pickFolder, _removeF=removeF, _send=send, _execPlan=execPlan, _undo=undo, _doClearPending=doClearPending, _refreshFolder=refreshFolder, _moveImageTo=moveImageTo;
 
   // 从后端读取当前工作区「待清理」文件夹的文件数，驱动状态栏按钮
   async function refreshPending(){
@@ -1059,6 +1113,27 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       if(btn)btn.classList.remove('spinning');
       showToast('刷新失败：'+(e.message||e));
     }
+  };
+
+  // ---- 手动改图片分类：同步修改 realPlan 里该步的 dst（执行按索引取它）----
+  // 后端 move 会自动建目标目录，故这里只改路径的分类名，不插入步骤、不破坏索引对应
+  moveImageTo=function(pid,sid,cat){
+    const m=S.msgs.find(x=>x.id===pid);if(!m)return;
+    const st=m.steps.find(x=>x.id===sid);if(!st)return;
+    if(st.targetFolder===cat){showToast('已在该分类');return}
+    const rp=m.realPlan&&m.realPlan[sid];
+    if(rp&&rp.action==='move'&&rp.dst){
+      const sep=rp.dst.indexOf('\\')>=0?'\\':'/';
+      const parts=rp.dst.split(/[\\/]/);
+      if(parts.length>=2){parts[parts.length-2]=cat;rp.dst=parts.join(sep)}
+      rp.targetFolder=cat;
+      rp.reason='已手动改到「'+cat+'」，文件名保持不变';
+    }
+    st.targetFolder=cat;st.manualMoved=true;
+    st.title='归入「'+cat+'」 · '+st.imageFile;
+    st.detail='已手动改到「'+cat+'」，文件名保持不变';
+    renderChatKeepScroll();
+    showToast('已把「'+st.imageFile+'」改到「'+cat+'」');
   };
 
   pickFolder=async function(){
@@ -1108,7 +1183,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
     const isImage=/图片|照片|图像|相片|image|photo|pic/i.test(v)&&/识别|按内容|按画面|内容分类|内容归类|画面|分类|归类|分开|分成/.test(v);
     let prog=null,offProg=null;
     if(isImage&&typeof api.onTaskProgress==='function'){
-      prog={role:'ai',kind:'progress',id:S.seq++,text:'正在用本地视觉模型识别图片内容…',done:0,total:0,fileName:''};
+      prog={role:'ai',kind:'progress',id:S.seq++,text:'正在识别图片…',done:0,total:0,fileName:''};
       S.msgs.push(prog);renderChat();
       offProg=api.onTaskProgress(p=>{
         if(!p||p.phase!=='plan-progress'||!prog)return;
