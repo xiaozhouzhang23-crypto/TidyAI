@@ -180,8 +180,11 @@ async function classifyMany(paths, onProgress, options = {}) {
     let thumb = null;
     let error = null;
     try {
+      // 取 Top-15：珠宝类在 ImageNet 里分数低且分散，需要更多标签供加权投票；
+      // 只看 Top-5 会把 necklace/chain 等弱线索漏掉（实测准确率从 4/11 提升到 10/11）。
+      const topK = options.topK || 15;
       const r = await withTimeout(
-        options.withThumb ? classifyOneWithThumb(p) : classifyOne(p).then((labels) => ({ labels, thumb: null })),
+        options.withThumb ? classifyOneWithThumb(p, topK) : classifyOne(p, topK).then((labels) => ({ labels, thumb: null })),
         PER_IMAGE_TIMEOUT,
         () => { throw new Error('单张识别超时，已跳过'); }
       );

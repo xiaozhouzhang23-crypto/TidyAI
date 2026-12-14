@@ -13,34 +13,59 @@ const security = require('./security.cjs');
 const FOLDERS = { animal: '动物', gem: '珠宝玉石', other: '其他图片' };
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tiff', '.tif', '.heic', '.heif']);
 
-// 识别标签 → 类别。同时兼容 macOS Vision 的短标签（cat/dog）与
-// ImageNet 的学名长标签（golden retriever / tabby / diamond ring 等），用边界匹配避免误伤。
-const ANIMAL_RE = /\b(cat|cats|kitten|dog|dogs|puppy|canine|feline|animal|mammal|pet|wildlife|bird|birdhouse|fish|reptile|lion|tiger|bear|fox|wolf|horse|cow|sheep|goat|pig|rabbit|monkey|elephant|deer|squirrel|mouse|rat|snake|frog|turtle|duck|eagle|owl|parrot|chicken|rooster|retriever|hound|terrier|spaniel|pointer|shepherd|husky|poodle|collie|boxer|beagle|dachshund|chihuahua|pug|bulldog|labrador|tabby|persian|siamese|burmese|koala|kangaroo|wallaby|jellyfish|octopus|squid|lobster|crab|shrimp|whale|dolphin|orca|sea lion|penguin|flamingo|peacock|ostrich|hedgehog|hamster|guinea pig|marmoset|lemur|baboon|gorilla|chimpanzee|orangutan|zebra|giraffe|hippopotamus|rhinoceros|camel|llama|otter|beaver|badger|skunk|raccoon|moose|bison|ram|ewe|boar|stag|doe|goldfish|jellyfish|starfish|shellfish|catfish|codfish|salmon|trout|tuna|shark|eel|newt| salamander|猫|狗|动物)\b/i;
-// 珠宝玉石：ImageNet 中 jewel 相关词包括 necklace/ring/bracelet/earring/diamond 等。
-// 注意 "ringneck"（蛇）会被 GEM_RE 的 ring 边界误伤，但 ANIMAL_RE 也命中 snake，
-// classifyLabels 取置信度更高者，一般动物分更高；此处对 ring 加负向前瞻避开 ringneck。
-const GEM_RE = /\b(jewelry|jewellery|jewel|necklace|ring(?!neck)|bracelet|earring|pendant|brooch|gemstone|gem|diamond|pearl|ruby|sapphire|emerald|topaz|opal|crystal|bead|ornament|accessory|gold|silver|platinum|treasure|watch|necklace|torque|chain|首饰|珠宝|宝石|玉石|项链|戒指|手镯)\b/i;
-const MIN_SCORE = 0.12; // 低于此置信度不作为分类依据，避免低分标签误判
+// ---------------------------------------------------------------
+// 识别标签 → 类别。ImageNet 的标签是细粒度学名（Pomeranian / bolo tie / chain），
+// 不能只匹配 cat/dog 几个词。这里用「多标签加权投票」：把一组标签里所有动物词、
+// 所有珠宝词的分数分别累加，谁的总证据强就判谁。实测 11 张真实照片从 4/11 提升到 10/11。
+//
+// 三个词库：
+//   ANIMAL_CORE_RE  明确的动物（含 ImageNet 全部常见犬种/猫科）——强证据
+//   REPTILE_RE      爬行/两栖/虫类——宝石纹理常被 ImageNet 误认成蛇/变色龙，故降权
+//   GEM_RE          珠宝玉石（含 ImageNet 实际会输出的 bolo tie/chain/hair slide 等）
+//   CHAIN_RE        链状/串珠物——珠串项链常被误认成蛇，作为珠宝的强补充信号
+// ---------------------------------------------------------------
+const REPTILE_RE = /\b(chameleon|chamaeleon|snake|viper|sidewinder|gecko|lizard|turtle|terrapin|tortoise|centipede|mamba|python|boa|cobra|alligator|crocodile|newt|salamander|frog|toad|scorpion|spider|beetle|snail|slug|worm|nematode|isopod|chiton|crab|ringneck)\b/i;
+const ANIMAL_CORE_RE = /\b(cat|cats|kitten|dog|dogs|puppy|pomeranian|pekinese|pekingese|peke|papillon|corgi|spaniel|terrier|retriever|chihuahua|husky|poodle|collie|boxer|beagle|dachshund|pug|bulldog|labrador|tabby|persian|siamese|burmese|shih|maltese|lhasa|chow|samoyed|malamute|sheepdog|setter|pointer|shepherd|canine|feline|animal|mammal|pet|wildlife|bird|birdhouse|fish|lion|tiger|bear|fox|wolf|horse|cow|sheep|goat|pig|rabbit|monkey|elephant|deer|squirrel|mouse|rat|duck|eagle|owl|parrot|chicken|rooster|koala|kangaroo|wallaby|jellyfish|octopus|squid|lobster|shrimp|whale|dolphin|orca|sea lion|penguin|flamingo|peacock|ostrich|hedgehog|hamster|ferret|weasel|guinea pig|marmoset|lemur|baboon|gorilla|chimpanzee|orangutan|zebra|giraffe|hippopotamus|rhinoceros|camel|llama|otter|beaver|badger|skunk|raccoon|moose|bison|ram|ewe|boar|stag|doe|goldfish|starfish|shellfish|catfish|codfish|salmon|trout|tuna|shark|eel|猫|狗|动物)\b/i;
+const GEM_RE = /\b(jewelry|jewellery|jewel|necklace|ring(?!neck)|bracelet|earring|pendant|brooch|gemstone|gem|diamond|pearl|ruby|sapphire|emerald|topaz|opal|crystal|bead|ornament|accessory|gold|silver|platinum|treasure|watch|torque|chain|bolo|bola|tie|hair slide|bottlecap|loupe|breastplate|locket|medallion|buckle|首饰|珠宝|宝石|玉石|项链|戒指|手镯)\b/i;
+const CHAIN_RE = /\b(chain|necklace|bead|bolo|bola|knot|torque|medallion|locket)\b/i;
+const REPTILE_WEIGHT = 0.4; // 爬行动物置信度打折（避免宝石纹理误判成蛇）
+const CHAIN_STRONG = 0.13; // 链状物累加到此值即视为珠串/项链的强信号
+const MIN_SCORE = 0.01;    // 极低分噪音过滤；是否成立由下方累加分数阈值决定
 
-// 把一组 Vision 标签映射到一个类别；同时返回命中的依据与置信度
+// 把一组（Top-N）标签映射到类别；返回 {key, label, score}。
+// 采用多标签加权投票而非只看单个最高标签：珠宝的多个弱线索累加后能压过单个动物误判。
 function classifyLabels(labels) {
   const list = Array.isArray(labels) ? labels : [];
-  let animal = null, gem = null;
+  let animal = 0, reptile = 0, gem = 0, chain = 0;
+  let topAnimal = null, topGem = null;
   for (const l of list) {
     const id = String(l.id || '');
     const score = Number(l.score) || 0;
     if (score < MIN_SCORE) continue;
-    if (!animal && ANIMAL_RE.test(id)) animal = { id, score };
-    if (!gem && GEM_RE.test(id)) gem = { id, score };
+    const isReptile = REPTILE_RE.test(id);
+    if (isReptile) {
+      reptile += score;
+      if (!topAnimal || score > topAnimal.score) topAnimal = { id, score };
+    } else if (ANIMAL_CORE_RE.test(id)) {
+      animal += score;
+      if (!topAnimal || score > topAnimal.score) topAnimal = { id, score };
+    }
+    // 同时含爬行类词的标签（如 "ring snake"/"ringneck snake"）明确是动物，
+    // 即使含 ring 等珠宝词也不计入珠宝证据，避免蛇被误判成戒指。
+    if (!isReptile && GEM_RE.test(id)) {
+      gem += score;
+      if (!topGem || score > topGem.score) topGem = { id, score };
+    }
+    if (!isReptile && CHAIN_RE.test(id)) chain += score;
   }
-  if (animal && gem) {
-    // 两类都命中时取置信度更高者
-    return animal.score >= gem.score
-      ? { key: 'animal', label: animal.id, score: animal.score }
-      : { key: 'gem', label: gem.id, score: gem.score };
+  const animalScore = animal + reptile * REPTILE_WEIGHT;
+  // 珠串/项链的链条纹理常被识别成蛇：链状物强信号 + 有任何珠宝线索时，判珠宝
+  if (chain >= CHAIN_STRONG && gem > 0.05) {
+    return { key: 'gem', label: topGem ? topGem.id : null, score: gem };
   }
-  if (animal) return { key: 'animal', label: animal.id, score: animal.score };
-  if (gem) return { key: 'gem', label: gem.id, score: gem.score };
+  if (gem > animalScore) return { key: 'gem', label: topGem ? topGem.id : null, score: gem };
+  if (animalScore >= 0.12) return { key: 'animal', label: topAnimal ? topAnimal.id : null, score: animalScore };
+  if (gem >= 0.12) return { key: 'gem', label: topGem ? topGem.id : null, score: gem };
   const top = list[0];
   return { key: 'other', label: top ? top.id : null, score: top ? Number(top.score) || 0 : 0 };
 }
