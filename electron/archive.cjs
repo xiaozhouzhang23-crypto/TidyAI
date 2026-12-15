@@ -16,8 +16,11 @@ const COURSES = [
   { name: '操作系统', re: /操作系统/i },
   { name: '计算机网络', re: /计算机网络|计网/i },
   { name: '大学英语', re: /大学英语|英语/i },
-  { name: '数据库系统', re: /数据库(系统|原理)?/i },
-  { name: '编译原理', re: /编译原理/i }
+  { name: '数据库系统', re: /数据库系统|数据库原理/i },
+  { name: '编译原理', re: /编译原理/i },
+  { name: '机器学习', re: /机器学习|machine learning/i },
+  { name: '人工智能', re: /人工智能|artificial intelligence/i },
+  { name: '社区药店药品进销存管理系统', re: /社区药店|药品进销存|进销存管理系统/i }
 ];
 
 const SEASON = { 春: 1, 夏: 2, 秋: 3, 冬: 4 };
@@ -192,12 +195,18 @@ function buildArchivePlan(instruction, rootDir) {
   }
 
   // ---------------- 生成计划 ----------------
+  // 核心语义：识别出课程的文件一律归入对应课程文件夹（不管有没有重复），
+  // 只有判定为旧版/副本的文件才移入待清理；未识别出课程的文件留在原位。
   // 展示顺序：保留结论 → 课程目录/归档 → 待清理目录 → 旧版移入待清理（永远在最后）
   const plan = [];
   const reasons = [];
   const keepers = metas.filter((m) => keep.has(m.full));
   const duplicates = metas.filter((m) => drop.has(m.full));
-  const courseDirs = [...new Set(keepers.filter((m) => m.course).map((m) => m.course))];
+  const droppedSet = new Set(duplicates.map((m) => m.full));
+  // 需要归入课程文件夹：所有识别出课程、且不是旧版/副本的文件
+  // （重复组里的胜出者在 keepers 里，无重复的普通文件也一并纳入）
+  const toArchive = metas.filter((m) => m.course && !droppedSet.has(m.full));
+  const courseDirs = [...new Set(toArchive.map((m) => m.course))];
 
   // 1) 每组先给出「保留最新版」结论：纯展示步骤，前端不勾选、不参与执行
   for (const m of keepers) {
@@ -215,12 +224,12 @@ function buildArchivePlan(instruction, rootDir) {
       reasons.push(`按课程归档：新建「${course}」文件夹`);
     }
   }
-  for (const m of keepers) {
-    if (!m.course) continue;
+  for (const m of toArchive) {
+    const isKeeper = keep.has(m.full);
     plan.push({
       action: 'move', src: m.full, fileName: m.name,
       dst: uniqueDst(path.join(rootDir, m.course), m.name),
-      reason: `最新版归入「${m.course}」`
+      reason: isKeeper ? `最新版归入「${m.course}」` : `归入「${m.course}」课程文件夹`
     });
   }
 
@@ -256,7 +265,7 @@ function buildArchivePlan(instruction, rootDir) {
   }).filter(Boolean);
 
   const summary = metas.length
-    ? `扫描到 ${metas.length} 个文件，按 ${courseDirs.length} 门课程归档；${duplicates.length} 个旧版/重复文件移入「${PENDING_DIR}」（不删除，可撤销）`
+    ? `扫描到 ${metas.length} 个文件，按 ${courseDirs.length} 门课程归档${toArchive.length ? '，' + toArchive.length + ' 个文件归入对应课程文件夹' : ''}${duplicates.length ? '；' + duplicates.length + ' 个旧版/重复文件移入「' + PENDING_DIR + '」（不删除，可撤销）' : ''}`
     : '沙箱内没有文件，计划为空';
 
   const decisions = {

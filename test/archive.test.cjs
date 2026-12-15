@@ -100,7 +100,7 @@ for (const [i, n] of [`${BASEQ}.docx`, `${BASEQ}（1）.docx`, `${BASEQ}（2）.
 assert.equal(archive.canonicalKey(`${BASEQ}（1）.docx`).key, archive.canonicalKey(`${BASEQ}.docx`).key,
   '全角序号应与原名归一为同一 key');
 const qResult = archive.buildArchivePlan('把重复的文件删掉，只保留最新版', rootQ);
-assert.ok(qResult.plan.filter((s) => s.action === 'move').length === 2,
+assert.ok(qResult.plan.filter((s) => s.toPending).length === 2,
   '应把两份旧副本移入待清理');
 assert.ok(!qResult.plan.some((s) => s.action === 'delete'), '归档绝不生成删除步骤');
 console.log('✓ 8. 全角序号副本（1）（2）正确归一并去重（修复 0 步方案）');
@@ -115,4 +115,21 @@ assert.ok(qResult.plan.filter((s) => s.toPending).every((s) => s.fileName && s.r
   '待清理步骤应显示被移走的文件名，且不再重复整句版本说明');
 console.log('✓ 9. 展示规则：保留在前、待清理在后、文件名可见、文案简短');
 
-console.log('\n归档能力测试全部通过（9 项）');
+// ---------- 10. 纯归档（无重复）也要按课程建文件夹并归类 ----------
+const rootPure = path.join(tmp, '纯归档');
+fs.mkdirSync(rootPure, { recursive: true });
+for (const [n, c] of [
+  ['数据结构_期末复习.pdf', '数据结构 树与二叉树'],
+  ['高等数学课后习题答案.docx', '高数习题内容'],
+  ['机器学习导论课件.pptx', '机器学习导论第一课']
+]) fs.writeFileSync(path.join(rootPure, n), c);
+const pure = archive.buildArchivePlan('把课件按课程归档', rootPure);
+assert.ok(pure.plan.length > 0, '无重复文件时也必须生成归档步骤，不能是 0 步');
+assert.equal(pure.archive.courseCount, 3, '三份不同课程课件应识别为 3 门课程');
+const moves = pure.plan.filter((s) => s.action === 'move' && !s.toPending);
+assert.equal(moves.length, 3, '三份课件都应归入各自课程文件夹');
+assert.ok(moves.some((s) => /归入「机器学习」/.test(s.reason)));
+assert.ok(!pure.plan.some((s) => s.action === 'delete'), '纯归档也不得删除文件');
+console.log('✓ 10. 无重复的纯归档：按课程建文件夹并归类（修复 0 步）');
+
+console.log('\n归档能力测试全部通过（10 项）');
