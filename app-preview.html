@@ -1143,15 +1143,22 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
   }
   const _pickFolder=pickFolder, _removeF=removeF, _send=send, _execPlan=execPlan, _undo=undo, _doClearPending=doClearPending, _refreshFolder=refreshFolder, _moveImageTo=moveImageTo;
 
-  // 从后端读取当前工作区「待清理」文件夹的文件数，驱动状态栏按钮
+  // 从后端读取当前工作区「待清理」文件夹的文件数，驱动状态栏与「清空待清理」按钮
   async function refreshPending(){
     const f=curFolder();
-    if(!f||!f.path){S.pendingCount=0;return}
-    try{
-      const r=await api.pendingCount(f.path);
-      S.pendingCount=(r&&r.count)||0;
-    }catch(e){S.pendingCount=0}
+    const prev=S.pendingCount;
+    let n=0;
+    if(f&&f.path){
+      try{
+        const r=await api.pendingCount(f.path);
+        n=(r&&r.count)||0;
+      }catch(e){n=0}
+    }
+    S.pendingCount=n;
     renderStatus();
+    // 数量变化后同步重绘聊天区：整理刚完成时立刻显示「清空待清理」按钮。
+    // 之前只更新状态栏，结果卡片里的按钮仍拿旧数量，要等下一次撤销/切换才出现。
+    if(n!==prev)renderChatKeepScroll();
   }
 
   // ---- 刷新单个文件夹：重新读取磁盘文件数，让新加入的文件即时显示 ----
