@@ -221,6 +221,27 @@ button.tag.move.moved{background:var(--ok-soft);border-color:var(--ok);color:var
 .rec-status.done{background:var(--ok-soft);color:var(--ok)}
 .rec-status.undone{background:var(--line2);color:var(--ink2)}
 .rec-act{margin-top:9px}.rec-act .btn{padding:4px 11px}
+/* —— AI 设置页 —— */
+.settings{max-width:680px;margin:0 auto;padding:26px 26px 40px;overflow-y:auto}
+.settings h2{font-size:18px;font-weight:600;margin-bottom:5px}
+.settings .sub{font-size:12px;color:var(--ink2);margin-bottom:22px;line-height:1.7}
+.ai-card{border:1px solid var(--line);border-radius:13px;padding:18px 20px;background:var(--bg);margin-bottom:14px}
+.ai-card h3{font-size:13px;font-weight:600;margin-bottom:4px}
+.ai-card .hint{font-size:11px;color:var(--ink3);line-height:1.6;margin-bottom:12px}
+.ai-row{display:flex;flex-direction:column;gap:5px;margin-bottom:13px}
+.ai-row label{font-size:11px;color:var(--ink2);font-weight:500}
+.ai-row input,.ai-row select{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:12px;background:var(--surface,#fff);color:var(--ink);box-sizing:border-box}
+.ai-row input:focus,.ai-row select:focus{outline:none;border-color:var(--brand)}
+.ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ai-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:5px 10px;border-radius:12px;margin-bottom:12px}
+.ai-status.on{background:var(--ok-soft);color:var(--ok)}
+.ai-status.off{background:var(--line2);color:var(--ink2)}
+.ai-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.ai-toggle{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2);cursor:pointer;margin-right:auto}
+.ai-toggle input{width:auto}
+.ai-test{font-size:11px;color:var(--ink3);margin-top:8px;min-height:16px}
+.ai-flow{border:1px dashed var(--line);border-radius:11px;padding:14px 16px;font-size:11.5px;color:var(--ink2);line-height:1.9}
+.ai-flow b{color:var(--ink)}
 /* —— 首次启动隐私授权 Modal —— */
 /* 显眼的错误提示条：任何无法继续的操作都给出明确原因 */
 .toast{position:absolute;top:50px;left:50%;transform:translate(-50%,-12px);z-index:80;display:flex;align-items:center;gap:9px;max-width:80%;background:#dc2626;color:#fff;border-radius:10px;padding:10px 16px;font-size:12.5px;font-weight:500;line-height:1.5;box-shadow:0 10px 30px rgba(220,38,38,.3);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;text-align:center}
@@ -275,6 +296,7 @@ html.electron-native .titlebar{display:none}
         <div><b>TidyAI</b><span>智能整理师</span></div>
       </div>
       <div class="navbtn" id="navRecords" onclick="showRecords()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>整理记录</div>
+      <div class="navbtn" id="navSettings" onclick="showSettings()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14a1.7 1.7 0 0 0-1.5-1H1a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 3 8a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 8 3.6a1.7 1.7 0 0 0 1-1.5V2a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>AI 设置</div>
       <div class="sec">工作区</div>
       <div class="folders" id="folders"></div>
       <div class="addfolder" onclick="addFolder()">+ 添加文件夹</div>
@@ -500,7 +522,8 @@ function renderStatus(){
   const canUndo=S.msgs.some(m=>m.kind==='logs'&&!m.undone&&!m.running);
   const left=f?ICO_PIN+'<span>当前工作区：<b>'+esc(f.name)+'文件夹</b></span><span class="sep">·</span><span>'+f.n+' 个文件</span>':'<span>尚未授权任何文件夹</span>';
   const shield=S.folders.length?'<span class="shield">'+ICO_SHIELD+'数据已在本地沙箱保护中</span>':'';
-  $('statusbar').innerHTML=left+shield+(canUndo?'<button class="sbtn" onclick="undoLast()">↩ 撤销上一次整理</button>':'');
+  const aiBadge=aiCfg.enabled&&aiCfg.hasKey?'<span class="sbtn" style="cursor:default">✦ AI 已启用</span>':'<button class="sbtn" onclick="showSettings()">✧ 配置 AI</button>';
+  $('statusbar').innerHTML=left+shield+aiBadge+(canUndo?'<button class="sbtn" onclick="undoLast()">↩ 撤销上一次整理</button>':'');
 }
 function pastSessions(){
   return S.sessions.filter(s=>s.id!==S.sid&&(!S.cur||s.folderId===S.cur)).sort((a,b)=>b.id-a.id);
@@ -518,8 +541,9 @@ function openSession(id){
 }
 function renderChat(){
   const box=$('chat');
-  document.querySelectorAll('.navbtn').forEach(e=>e.classList.toggle('active',e.id==='navRecords'&&S.view==='records'));
+  document.querySelectorAll('.navbtn').forEach(e=>e.classList.toggle('active',(e.id==='navRecords'&&S.view==='records')||(e.id==='navSettings'&&S.view==='settings')));
   if(S.view==='records'){box.innerHTML=renderRecordsView();return}
+  if(S.view==='settings'){box.innerHTML=renderSettingsView();return}
   if(!S.folders.length){
     box.innerHTML='<div class="empty"><div class="ei">'+ICO_LOGO+'</div><h2>请先授权一个文件夹，让我开始工作吧</h2><p>文件只在你的电脑本地处理。授权后，界面顶部会显示安全沙箱保护标识。</p><div class="sug-scroll"><div class="sug-add" style="width:100%" onclick="addFolder()">+ 选择并授权第一个文件夹</div></div></div>';
     return;
@@ -778,7 +802,81 @@ function renderRecordsView(){
   return '<div class="rec"><div style="font-size:14px;font-weight:600;margin-bottom:6px">整理记录</div><div style="font-size:11px;color:var(--ink3);margin-bottom:14px">共 '+S.records.length+' 次整理，所有操作可撤销</div>'+S.records.map(r=>'<div class="rec-item"><div class="rec-top"><span class="rec-inst">'+esc(r.inst)+'</span><span class="rec-status '+(r.undone?'undone':'done')+'">'+(r.undone?'已撤销':'已完成')+'</span></div><div class="rec-meta"><span>'+esc(r.folder)+'</span><span>·</span><span>'+r.ok+' 项成功'+(r.skip?' · '+r.skip+' 项跳过':'')+'</span><span>·</span><span>'+esc(r.time)+'</span></div>'+(r.undone?'':'<div class="rec-act"><button class="btn" onclick="undoRecord('+r.id+')">撤销本次整理</button></div>')+'</div>').join('')+'</div>';
 }
 function showRecords(){S.view='records';renderChat()}
+function showSettings(){S.view='settings';loadAIConfig().then(()=>renderChat());renderChat()}
 function backToChat(){S.view='chat';renderChat()}
+
+// —— AI 服务配置（演示态：localStorage；真实态由适配层覆盖为 IPC）——
+const AI_PRESETS_DEMO={
+  deepseek:{label:'DeepSeek（深度求索）',endpoint:'https://api.deepseek.com/v1/chat/completions',model:'deepseek-chat',help:'在 platform.deepseek.com 注册后创建 Key'},
+  qwen:{label:'通义千问（阿里云）',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',model:'qwen-plus',help:'在阿里云百炼控制台开通并创建 API Key'},
+  glm:{label:'智谱 GLM',endpoint:'https://open.bigmodel.cn/api/paas/v4/chat/completions',model:'glm-4-flash',help:'在 open.bigmodel.cn 注册后复制 API Key'},
+  openai:{label:'OpenAI',endpoint:'https://api.openai.com/v1/chat/completions',model:'gpt-4o-mini',help:'在 platform.openai.com 创建 API Key'},
+  custom:{label:'自定义（OpenAI 兼容）',endpoint:'',model:'',help:'填写任意兼容 /v1/chat/completions 的服务'}
+};
+let aiCfg={preset:'deepseek',endpoint:'',apiKey:'',model:'',enabled:false,hasKey:false,keyMasked:'',help:''};
+function loadAIConfig(){try{const v=JSON.parse(localStorage.getItem('tidyai_ai_config'));aiCfg=Object.assign({preset:'deepseek',endpoint:'',apiKey:'',model:'',enabled:false,hasKey:false,keyMasked:''},v||{})}catch(e){}return Promise.resolve(aiCfg)}
+function saveAIConfig(cfg){aiCfg=Object.assign({},aiCfg,cfg);try{const copy=Object.assign({},aiCfg);localStorage.setItem('tidyai_ai_config',JSON.stringify(copy))}catch(e){}return Promise.resolve()}
+function testAIConnection(){return Promise.resolve({ok:false,error:'浏览器预览模式不支持真实连接测试，请在软件内测试'})}
+function onPresetChange(sel){
+  const p=AI_PRESETS_DEMO[sel.value]||AI_PRESETS_DEMO.custom;
+  aiCfg.preset=sel.value;aiCfg.endpoint=p.endpoint;aiCfg.model=p.model;aiCfg.help=p.help;
+  const ep=$('aiEndpoint'),md=$('aiModel'),hp=$('aiHelp');
+  if(ep)ep.value=p.endpoint;if(md)md.value=p.model;if(hp)hp.textContent=p.help;
+}
+function collectAIForm(){
+  const v=(id)=>{const e=$(id);return e?e.value:''};
+  const enabledEl=$('aiEnabled');
+  aiCfg.preset=v('aiPreset');aiCfg.endpoint=v('aiEndpoint').trim();aiCfg.model=v('aiModel').trim();
+  aiCfg.enabled=!!(enabledEl&&enabledEl.checked);
+  const key=v('aiKey').trim();if(key)aiCfg.apiKey=key;
+}
+function applyAIConfig(){
+  collectAIForm();
+  saveAIConfig(aiCfg).then(()=>showToast('AI 配置已保存到本机','success'));
+}
+function runAITest(){
+  collectAIForm();
+  const box=$('aiTestResult');if(box){box.textContent='正在测试连接…';box.style.color=''}
+  saveAIConfig(aiCfg).then(()=>testAIConnection()).then(r=>{
+    if(box){box.textContent=r.ok?('连接成功 · '+r.model+(r.reply?(' · '+r.reply):'')):('连接失败：'+(r.error||'未知错误'));box.style.color=r.ok?'var(--ok)':'var(--danger)'}
+  });
+}
+function renderSettingsView(){
+  const presets=AI_PRESETS_DEMO;
+  const opts=Object.keys(presets).map(k=>'<option value="'+k+'"'+(aiCfg.preset===k?' selected':'')+'>'+presets[k].label+'</option>').join('');
+  const preset=presets[aiCfg.preset]||presets.custom;
+  const ready=aiCfg.enabled&&aiCfg.hasKey;
+  return '<div class="settings">'+
+    '<h2>AI 设置</h2>'+
+    '<div class="sub">TidyAI 用大模型理解你的整理意图、读懂文件内容并给出贴切命名。AI 是核心能力：未配置时只能按文件名做基础整理。服务地址与密钥只保存在本机，不会随文件外传。</div>'+
+    '<div class="ai-status '+(ready?'on':'off')+'">'+(ready?'● AI 已启用':'○ 当前为离线基础整理')+'</div>'+
+    '<div class="ai-card">'+
+      '<h3>① 选择 AI 服务商</h3>'+
+      '<div class="hint">推荐 DeepSeek（国内可直接访问、注册即有额度）。也可使用任意 OpenAI 兼容服务。</div>'+
+      '<div class="ai-row"><label>服务商</label><select id="aiPreset" onchange="onPresetChange(this)">'+opts+'</select></div>'+
+      '<div class="hint" id="aiHelp">'+(aiCfg.help||preset.help)+'</div>'+
+      '<div class="ai-grid">'+
+        '<div class="ai-row"><label>服务地址（Endpoint）</label><input id="aiEndpoint" value="'+esc(aiCfg.endpoint||preset.endpoint)+'" placeholder="https://…/v1/chat/completions"></div>'+
+        '<div class="ai-row"><label>模型名称</label><input id="aiModel" value="'+esc(aiCfg.model||preset.model)+'" placeholder="如 deepseek-chat"></div>'+
+      '</div>'+
+      '<div class="ai-row"><label>API Key '+(aiCfg.keyMasked?'（当前：'+esc(aiCfg.keyMasked)+'，留空则不修改）':'')+'</label><input id="aiKey" type="password" value="" placeholder="粘贴你的 API Key"></div>'+
+      '<div class="ai-actions">'+
+        '<label class="ai-toggle"><input type="checkbox" id="aiEnabled"'+(aiCfg.enabled?' checked':'')+'> 启用 AI 核心能力</label>'+
+        '<button class="btn primary" onclick="applyAIConfig()">保存配置</button>'+
+        '<button class="btn" onclick="runAITest()">测试连接</button>'+
+      '</div>'+
+      '<div class="ai-test" id="aiTestResult"></div>'+
+    '</div>'+
+    '<div class="ai-card">'+
+      '<h3>② AI 在整理流程中做什么</h3>'+
+      '<div class="ai-flow">'+
+        '<b>AI 决定（模型）：</b>理解你的真实意图 · 读懂 docx/pptx/pdf 内容 · 判断课程与文件类型 · 生成贴切的文件夹名与文件名<br>'+
+        '<b>代码决定（本地）：</b>路径白名单与沙箱校验 · 把语义决策转成安全步骤 · SHA-256 去重 · Human-in-the-loop 勾选 · 逐步落库与逆序撤销<br>'+
+        '<b>何时结束：</b>方案内全部步骤执行完毕即结束；单步失败不中断；连接失败时明确提示并降级为基础整理，绝不静默成功。'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+}
 function undoRecord(id){
   const r=S.records.find(x=>x.id===id);
   if(!r){showToast('未找到该整理记录');return}
@@ -1059,7 +1157,7 @@ function doClearPending(){
   S.msgs.forEach(m=>{if(m.kind==='logs'&&!m.undone&&m.logs&&m.logs.some(l=>/待清理/.test(l.t)))m.cleared=true});
   renderAll();
 }
-renderAll();
+loadAIConfig().then(renderAll);renderAll();
 // 首次启动：未授权任何文件夹时，自动弹出隐私与安全声明引导
 if(!S.folders.length)setTimeout(showPrivacy,150);
 
@@ -1076,6 +1174,31 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
   // 同时让应用铺满窗口、去掉预览态的居中外框。
   document.documentElement.classList.add('electron-native');
   const base=n=>{const a=String(n||'').split(/[\\/]/);return a[a.length-1]||''};
+
+  // ---- 真实态：AI 配置走本地 IPC，Key 只存主进程 userData，渲染层只见打码值 ----
+  if(typeof api.aiStatus==='function'){
+    loadAIConfig=function(){
+      return api.aiStatus().then(st=>{
+        aiCfg={
+          preset:st.preset||'deepseek', endpoint:st.endpoint||'', model:st.model||'',
+          enabled:!!st.enabled, hasKey:!!st.hasKey, keyMasked:st.keyMasked||'', help:st.help||''
+        };
+        return aiCfg;
+      }).catch(()=>aiCfg);
+    };
+    saveAIConfig=function(cfg){
+      aiCfg=Object.assign({},aiCfg,cfg);
+      // 把打码后的 keyMasked 还原为空串传回后端；后端约定 apiKey 留空=不修改
+      return api.aiSave({
+        preset:aiCfg.preset, endpoint:aiCfg.endpoint, model:aiCfg.model,
+        apiKey:(typeof cfg.apiKey==='string'?cfg.apiKey:''), enabled:!!aiCfg.enabled
+      }).then(st=>{
+        if(st){aiCfg.hasKey=!!st.hasKey;aiCfg.keyMasked=st.keyMasked||''}
+        return aiCfg;
+      });
+    };
+    testAIConnection=function(){return api.aiTest()};
+  }
   // 后端 plan 步骤 → 前端展示步骤。刻意不保留任何绝对路径，
   // 真实步骤仍存于 message.realPlan，执行时按索引取用，界面对象绝不携带路径。
   function toSteps(plan){
@@ -1411,6 +1534,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
 
   // ---- 启动：读真实目录 + 隐私状态 ----
   (async function boot(){
+    await loadAIConfig();
     await loadRealFolders();
     renderAll();
     await refreshPending();

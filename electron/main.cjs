@@ -8,6 +8,7 @@ const { planWithFallback } = require('./ai-gateway.cjs');
 const { wantsRename } = require('./rules.cjs');
 const { applyNameSelections } = require('./naming-select.cjs');
 const { countPending, clearPending } = require('./pending.cjs');
+const aiConfig = require('./ai-config.cjs');
 
 const isDev = !app.isPackaged;
 const DEV_URL = 'http://localhost:5173';
@@ -75,6 +76,39 @@ function writePrivacy(acknowledged) {
 }
 ipcMain.handle('privacy:status', () => readPrivacy());
 ipcMain.handle('privacy:ack', () => { writePrivacy(true); return true; });
+
+// ---------- AI 服务配置（OpenAI 兼容，Key 仅存本机）----------
+ipcMain.handle('ai:status', () => aiConfig.getStatus());
+ipcMain.handle('ai:presets', () => aiConfig.PRESETS);
+ipcMain.handle('ai:save', (_e, cfg) => aiConfig.writeConfig(cfg || {}));
+// 连通性自检：用配置的参数发一个最小请求，不写入任何业务数据
+ipcMain.handle('ai:test', async () => {
+  const status = aiConfig.getStatus();
+  if (!status.ready) return { ok: false, error: '请先填写服务地址、模型与 API Key 并启用' };
+  const call = aiConfig.resolveForCall();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(call.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${call.apiKey}` },
+      body: JSON.stringify({
+        model: call.model,
+        messages: [{ role: 'user', content: '只回复 OK 两个字母' }],
+        max_tokens: 16
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) return { ok: false, error: `HTTP ${response.status} ${response.statusText}` };
+    const data = await response.json();
+    const text = data.choices?.[0]?.message?.content || '';
+    return { ok: true, model: call.model, reply: String(text).trim().slice(0, 60) };
+  } catch (err) {
+    return { ok: false, error: err.name === 'AbortError' ? '请求超时' : err.message };
+  } finally {
+    clearTimeout(timer);
+  }
+});
 
 // ---------- 目录授权 ----------
 ipcMain.handle('dir:list', () => getDb().prepare('SELECT * FROM watch_directories ORDER BY id DESC').all());

@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const docCache = require('./doc-cache.cjs');
 
 // ---------------------------------------------------------------
 // 自动命名文件夹：读一批文件的内容，提炼共同语义（学期/课程/类型/主题），
@@ -16,6 +17,8 @@ const TERM_RE = /(20\d{2})\s*([春夏秋冬])|(20\d{2})[-年](\d{1,2})/;
 const KIND_RE = /期末大作业|期末论文|期末报告|课程论文|复习提纲|实验报告|期末|论文|周报|会议纪要|总结|课件|笔记|习题|讲义/;
 
 function readSnippet(file, maxBytes = 4096) {
+  const cached = docCache.get(file);
+  if (cached !== null) return cached.slice(0, Math.max(maxBytes, 8192));
   try {
     const fd = fs.openSync(file, 'r');
     const buf = Buffer.alloc(maxBytes);

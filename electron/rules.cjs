@@ -3,6 +3,7 @@ const path = require('node:path');
 const { buildArchivePlan } = require('./archive.cjs');
 const { buildAutoNamePlan } = require('./folder-namer.cjs');
 const { buildImageClassifyPlan } = require('./image-classifier.cjs');
+const docCache = require('./doc-cache.cjs');
 
 // 归档场景：按课程分组 + 内容去重 + 只留最新版（全程 move，不删除）
 // 覆盖常见口语：删掉/去掉/清掉重复、保留最新版、保留最新的、只留一份 等。
@@ -125,6 +126,10 @@ function parseInstruction(instruction) {
 }
 
 function readSnippet(file, maxBytes = 4096) {
+  // 优先取异步预读并解析好的真实文档文本（docx/pptx/pdf 等）
+  const cached = docCache.get(file);
+  if (cached !== null) return cached.slice(0, Math.max(maxBytes, 8192));
+  // 未命中时回退到原始字节读取（保持旧行为，兼容已有测试；真实二进制由异步预读缓存覆盖）
   try {
     const fd = fs.openSync(file, 'r');
     const buf = Buffer.alloc(maxBytes);

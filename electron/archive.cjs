@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const docCache = require('./doc-cache.cjs');
 
 // ---------------------------------------------------------------
 // 课件归档模块：按课程分组 + SHA-256 内容去重 + 版本新旧判定。
@@ -95,6 +96,8 @@ function sha256(file) {
 }
 
 function readSnippet(file, maxBytes = 4096) {
+  const cached = docCache.get(file);
+  if (cached !== null) return cached.slice(0, Math.max(maxBytes, 8192));
   try {
     const fd = fs.openSync(file, 'r');
     const buf = Buffer.alloc(maxBytes);

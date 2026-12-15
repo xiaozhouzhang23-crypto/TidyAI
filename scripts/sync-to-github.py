@@ -63,7 +63,8 @@ def main():
     remote = {t["path"]: t["sha"] for t in remote_tree["tree"] if t["type"] == "blob"}
 
     # 本地 git 跟踪的文件，算 git blob sha，与远端对比
-    files = [f for f in git("ls-files").split("\n") if f]
+    # core.quotePath=false：避免中文文件名被转义成 "xxx\344\275\277" 导致 open 失败
+    files = [f for f in git("-c", "core.quotePath=false", "ls-files").split("\n") if f]
     changed = []
     for path in files:
         with open(f"{REPO_DIR}/{path}", "rb") as fh:
