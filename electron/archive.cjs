@@ -20,17 +20,64 @@ const COURSES = [
   { name: '编译原理', re: /编译原理/i },
   { name: '机器学习', re: /机器学习|machine learning/i },
   { name: '人工智能', re: /人工智能|artificial intelligence/i },
-  { name: '社区药店药品进销存管理系统', re: /社区药店|药品进销存|进销存管理系统/i }
+  { name: '社区药店药品进销存管理系统', re: /社区药店|药品进销存|进销存管理系统/i },
+  // 常见公共课 / 专业课：覆盖高校课件的高频课程名
+  { name: '毛泽东思想和中国特色社会主义理论体系概论', re: /毛泽东思想|中国特色社会主义|毛概|马原|马克思主义基本原理/ },
+  { name: '概率论与数理统计', re: /概率论与数理统计|概率论|数理统计|概率统计/ },
+  { name: '大学物理', re: /大学物理|普通物理/ },
+  { name: '思想道德修养与法律基础', re: /思想道德修养|思修/ },
+  { name: '中国近现代史纲要', re: /中国近现代史纲要|近代史纲要/ },
+  { name: '自然语言处理', re: /自然语言处理|自然语言理解|NLP/i },
+  { name: '智能语音技术', re: /智能语音|语音识别|语音技术/ },
+  { name: '区块链', re: /区块链/ },
+  { name: '云计算', re: /云计算/ },
+  { name: '大数据技术', re: /大数据/ },
+  { name: '新闻学概论', re: /新闻学|新闻概论|新闻传播/ }
 ];
 
 const SEASON = { 春: 1, 夏: 2, 秋: 3, 冬: 4 };
 const PENDING_DIR = '待清理';
 
-// 课程识别：文件名优先，内容片段兜底
+// 通用词：这些词单独出现时只是章节/附件标记，不是课程名
+const GENERIC_TOPICS = new Set([
+  '引言', '绪论', '补充', '复习', '期末', '作业', '习题', '课件',
+  '讲义', '答案', '总结', '提纲', '测试', '考试', '试卷', '笔记',
+  '资料', '复习课', '复习提纲', '复习资料'
+]);
+
+// 词库没命中时，从文件名智能提取课程名：
+// 剥掉学期/年份/章节序号/括号标记/「复习课、期末、正版」等后缀，取剩余中文主题。
+// 这样任何没写进词库的课程（如「数字媒体技术」）也能自动建同名文件夹。
+function extractCourseFromName(fileName) {
+  const ext = path.extname(String(fileName || '')).toLowerCase();
+  // 只对常见课件文档启用启发式，避免把手写的便签/简历/发票误判成课程
+  if (!['.pdf', '.doc', '.docx', '.ppt', '.pptx'].includes(ext)) return null;
+  let base = path.basename(String(fileName || ''), ext);
+  base = base.replace(/[\[【(（][^\])】)]*[\]】)）]/g, ' ');       // 去括号标记
+  // 必须有课件特征：学期前缀 / 章节序号 / 课件相关词，否则不猜课程名
+  const hasSemester = /^\s*20\d{2}\s*[-–—年.]/.test(base);
+  const hasChapter = /^\s*\d+(?:\.\d+)*\s*\S/.test(base);
+  const hasCourseHint = /(课件|复习|期末|讲义|习题|试卷|提纲|答案|补充|绪论|引言|作业|笔记|大纲|教案|课程)/.test(base);
+  if (!hasSemester && !hasChapter && !hasCourseHint) return null;
+  base = base.replace(/^\s*20\d{2}\s*[-–—]\s*20\d{2}\s*[-–—]\s*\d?\s*/, ''); // 去 2025-2026-1
+  base = base.replace(/^\s*20\d{2}\s*[年.\-–]\s*\d{0,2}\s*/, '');  // 去 2025-2 / 2023年
+  base = base.replace(/^\s*\d+(?:\.\d+)*\s*[.、\s_\-]*/, '');      // 去 1 / 2.2 / 2.0 章节号
+  base = base.replace(/^[_\-\s]+|[_\-\s]+$/g, '');
+  base = base.replace(/^(补充|引言|绪论|复习|期末|习题|作业|课件|讲义|提纲|答案)\s*/, '');
+  base = base.replace(/\s*(复习课|复习提纲|复习资料|期末试卷|期末|复习|课件|讲义|答案|习题|作业|笔记|正版|定稿|最终版)\s*$/g, '');
+  base = base.replace(/[_\-\s]+[A-Za-z0-9]{1,4}$/, '');            // 去 _W / _DZR 等导出标记
+  const parts = base.match(/[\u4e00-\u9fa5]{2,20}/g);
+  if (!parts) return null;
+  const topic = parts.sort((a, b) => b.length - a.length)[0];
+  if (GENERIC_TOPICS.has(topic) || topic.length < 2) return null;
+  return topic;
+}
+
+// 课程识别：词库（文件名+内容）优先，文件名智能提取兜底
 function courseOf(fileName, content = '') {
   const text = `${fileName}\n${String(content || '').slice(0, 512)}`;
   for (const c of COURSES) if (c.re.test(text)) return c.name;
-  return null;
+  return extractCourseFromName(fileName);
 }
 
 // 分块哈希，避免大文件一次性读入内存

@@ -132,4 +132,21 @@ assert.ok(moves.some((s) => /归入「机器学习」/.test(s.reason)));
 assert.ok(!pure.plan.some((s) => s.action === 'delete'), '纯归档也不得删除文件');
 console.log('✓ 10. 无重复的纯归档：按课程建文件夹并归类（修复 0 步）');
 
-console.log('\n归档能力测试全部通过（10 项）');
+// ---------- 11. 词库外课程 + 泛化识别：截图里多种课程都能归档，普通文件不误判 ----------
+const rootWide = path.join(tmp, '泛化识别');
+fs.mkdirSync(rootWide, { recursive: true });
+const wideNames = [
+  '2023-2024-1 毛泽东思想概论.docx', '2025-2026-1概率论B复习课.pptx',
+  '3区块链.pdf', '4云计算.pdf', '5大数据.pdf', '数字媒体技术_课件.pptx'
+];
+wideNames.forEach((n, i) => fs.writeFileSync(path.join(rootWide, n), '课件内容 ' + i));
+fs.writeFileSync(path.join(rootWide, '便签.txt'), '随机便签');
+const wide = archive.buildArchivePlan('把课件按课程归档', rootWide);
+assert.ok(wide.archive.courseCount >= 6, '词库内+词库外课程都应识别为课程文件夹');
+assert.ok(!wide.plan.some((s) => (s.fileName || '').includes('便签')), '普通便签不应被当成课程归档');
+assert.equal(archive.courseOf('3区块链.pdf'), '区块链', '章节号前缀文件应提取出课程名');
+assert.equal(archive.courseOf('数字媒体技术_课件.pptx'), '数字媒体技术', '词库外课程应智能提取');
+assert.equal(archive.courseOf('我的简历.pdf'), null, '非课件文档不应误判为课程');
+console.log('✓ 11. 泛化课程识别：词库外课件也能归档，普通文件不误判');
+
+console.log('\n归档能力测试全部通过（11 项）');
