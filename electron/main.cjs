@@ -116,22 +116,31 @@ ipcMain.handle('dir:read', (_e, dirPath) => {
   }));
 });
 
-// ---------- 查看图片大图：用系统默认看图软件打开沙箱内的原图 ----------
+// ---------- 打开沙箱内的文件：图片大图 / 归档文件查看共用 ----------
 // 只接受「已授权根目录 + 文件名」，两次沙箱校验，前端无需知道绝对路径之外的信息。
-ipcMain.handle('image:open', async (_e, rootDir, fileName) => {
+async function openSandboxFile(rootDir, fileName) {
   try {
     const safeRoot = security.assertSafe(rootDir, { allowRootItself: true });
     // 只允许纯文件名，杜绝 ../ 之类穿越；path.basename 后再拼接
     const name = path.basename(String(fileName || ''));
     if (!name || name === '.' || name === '..') return { ok: false, error: '文件名无效' };
-    const target = security.assertSafe(path.join(safeRoot, name));
-    if (!fs.existsSync(target)) return { ok: false, error: '图片已不在原位置' };
+    let target = security.assertSafe(path.join(safeRoot, name));
+    // 整理执行后旧版可能已移入「待清理」，从那里也能打开核对
+    if (!fs.existsSync(target)) {
+      try {
+        const pending = security.assertSafe(path.join(safeRoot, '待清理', name));
+        if (fs.existsSync(pending)) target = pending;
+      } catch (_) { /* 待清理目录不存在时保持原路径 */ }
+    }
+    if (!fs.existsSync(target)) return { ok: false, error: '文件已不在原位置' };
     const openResult = await shell.openPath(target);
     return { ok: !openResult, error: openResult || null };
   } catch (e) {
     return { ok: false, error: e.message };
   }
-});
+}
+ipcMain.handle('image:open', async (_e, rootDir, fileName) => openSandboxFile(rootDir, fileName));
+ipcMain.handle('file:open', async (_e, rootDir, fileName) => openSandboxFile(rootDir, fileName));
 
 // ---------- 任务 ----------
 // 意图理解：在线失败自动降级到离线规则，UI 通过 notice 显示断网提示

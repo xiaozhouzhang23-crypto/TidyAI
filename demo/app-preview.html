@@ -73,6 +73,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .tag{font-size:10px;padding:1px 7px;border-radius:9px;background:var(--line2);color:var(--ink2);white-space:nowrap}
 .tag.rename{background:var(--brand-soft);color:var(--brand)}
 .tag.delete{background:var(--danger-soft);color:var(--danger)}
+.tag.keep{background:var(--ok-soft);color:var(--ok)}
 button.tag.move{border:1px solid var(--brand);background:var(--brand-soft);color:var(--brand);cursor:pointer;font-family:inherit;font-size:10px;transition:background .15s}
 button.tag.move:hover{background:var(--brand);color:#fff}
 button.tag.move.moved{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
@@ -164,6 +165,10 @@ button.tag.move.moved{background:var(--ok-soft);border-color:var(--ok);color:var
 .img-cls{font-size:11px;color:var(--ink2);margin-top:3px}
 .img-cls b{color:var(--brand);font-weight:600}
 .img-step .tn-detail{margin-top:3px}
+/* 归档/去重步骤：小文件图标 + 可点开的文件名；保留项用绿色区分 */
+.file-thumb{width:42px;height:42px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--line2);color:var(--ink2);cursor:pointer;flex-shrink:0}
+.file-step.kept .img-name{color:var(--ok)}
+.tree-node.kept .tn-ic.kept{background:var(--ok-soft);color:var(--ok)}
 .folder-tip{display:flex;align-items:center;gap:7px;background:var(--brand-soft);color:var(--brand);border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:8px}
 .folder-tip svg{flex-shrink:0}
 .loglist li.pending{opacity:.55}
@@ -339,8 +344,8 @@ const DANGER_RE=/删除|清理|清掉|移除/;
 const IMAGE_CLASSIFY_RE=(()=>{const hasImage=/图片|照片|图像|相片|image|photo|pic/i;return (t)=>{t=String(t||'');if(!hasImage.test(t))return /^(图片|照片)分类$/.test(t);if(/识别|按内容|按画面|看图|内容分类|内容归类|画面/.test(t))return true;const explicitTarget=/(?:放进|放入|移到|移动到|归入|整理到|存到|建个|建一个|新建)\s*[^，。]{0,12}(?:文件夹|目录)/.test(t)||/[「"『]([^」"』]{1,20})[」"』]\s*(?:文件夹|目录)/.test(t);return /分类|归类|分门别类|分开|分成|分组/.test(t)&&!explicitTarget}})();
 // 改名必须显式：只说「命名文件夹」不算，「按内容重命名/修改文件名」才算
 const SMART_RE=/按内容重命名|重命名文件|修改文件名|给文件.{0,4}改名/;
-const STEP_ICON={create_dir:'＋',rename:'✎',move:'→',delete:'⌫'};
-const STEP_TAG={create_dir:'新建',rename:'重命名',move:'移动',delete:'删除'};
+const STEP_ICON={create_dir:'＋',rename:'✎',move:'→',delete:'⌫',keep:'✓'};
+const STEP_TAG={create_dir:'新建',rename:'重命名',move:'移动',delete:'删除',keep:'保留'};
 function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v3'));if(Array.isArray(v)&&v.length){return v.map(x=>x==='把这些图片按内容分类'?'识别文件中的图片并分类':x)}return DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
 function savePhrases(){try{localStorage.setItem('tidyai_phrases_v3',JSON.stringify(S.phrases))}catch(e){}}
 function loadRecords(){try{const v=JSON.parse(localStorage.getItem('tidyai_records'));return Array.isArray(v)?v:[]}catch(e){return []}}
@@ -435,7 +440,7 @@ function makeSteps(inst){
   const smart=SMART_RE.test(inst);
   const steps=[];
   // sel = 是否勾选执行；nameIdx = 采用第几个命名候选，二者必须分开
-  const add=(o)=>{o.id=steps.length;o.nameIdx=o.nameIdx||0;o.sel=!o.danger;steps.push(o)};
+  const add=(o)=>{o.id=steps.length;o.nameIdx=o.nameIdx||0;if(o.sel===undefined)o.sel=!o.danger;steps.push(o)};
   if(imagecls){
     // 图片内容分类：本地识别画面，分到 风景 / 动物 / 食物 / 其他图片，文件名一律保持原样
     add({action:'create_dir',title:'新建「风景」文件夹',detail:'本地识别到 4 张风景图片，按画面内容分类',arc:true,sel:true});
@@ -453,16 +458,18 @@ function makeSteps(inst){
     add({action:'move',title:'移入「2023秋_数智编程课_期末复习」',detail:'课件A.pdf、课件B.pdf · 文件名保持不变',arc:true,autoName:true,folderKey:'A'});
     add({action:'move',title:'移入「2024春_数据结构_实验报告」',detail:'实验一.docx、实验二.docx · 文件名保持不变',arc:true,autoName:true,folderKey:'B'});
   }else if(archive){
-    // 归档场景：按课程分组、保留最新版、旧版移入待清理；全部为可撤销的移动
+    // 归档场景：先展示保留的最新版，再目录/归档，旧版待清理统一放最后
+    add({action:'keep',title:'最新版 · 数智编程_期末大作业_final.pdf',fileName:'数智编程_期末大作业_final.pdf',detail:'判定为最新版，保留在原位置',arc:true,sel:false});
+    add({action:'keep',title:'最新版 · 数据结构_复习提纲_2024秋.pdf',fileName:'数据结构_复习提纲_2024秋.pdf',detail:'判定为最新版，保留在原位置',arc:true,sel:false});
     add({action:'create_dir',title:'新建「数智编程」课程文件夹',detail:'按课程归档',arc:true});
     add({action:'create_dir',title:'新建「数据结构」课程文件夹',detail:'按课程归档',arc:true});
+    add({action:'move',title:'归入 数智编程_期末大作业_final.pdf',fileName:'数智编程_期末大作业_final.pdf',detail:'最新版归入课程文件夹',arc:true});
+    add({action:'move',title:'归入 数据结构_复习提纲_2024秋.pdf',fileName:'数据结构_复习提纲_2024秋.pdf',detail:'最新版归入课程文件夹',arc:true});
     add({action:'create_dir',title:'新建「待清理」文件夹',detail:'旧版本移到这里，不删除、随时可撤销',arc:true});
-    add({action:'move',title:'保留最新版：数智编程_期末大作业_final.pdf',detail:'final 定稿 > v2 > v1，保留定稿',arc:true});
-    add({action:'move',title:'保留最新版：数据结构_复习提纲_2024秋.pdf',detail:'2024 秋 > 2023 秋，保留新版',arc:true});
-    add({action:'move',title:'移入待清理：数智编程_期末大作业_v1.pdf',detail:'旧版本，可一键撤销',arc:true});
-    add({action:'move',title:'移入待清理：数智编程_期末大作业_v2.pdf',detail:'旧版本，可一键撤销',arc:true});
-    add({action:'move',title:'移入待清理：数据结构_复习提纲_2023秋.pdf',detail:'旧版本，可一键撤销',arc:true});
-    add({action:'move',title:'移入待清理：数智编程_课件_最终版_副本.pdf',detail:'SHA-256 内容完全一致，判定为重复',arc:true});
+    add({action:'move',title:'移入待清理 · 数智编程_期末大作业_v1.pdf',fileName:'数智编程_期末大作业_v1.pdf',toPending:true,detail:'旧版本，可一键撤销',arc:true});
+    add({action:'move',title:'移入待清理 · 数智编程_期末大作业_v2.pdf',fileName:'数智编程_期末大作业_v2.pdf',toPending:true,detail:'旧版本，可一键撤销',arc:true});
+    add({action:'move',title:'移入待清理 · 数据结构_复习提纲_2023秋.pdf',fileName:'数据结构_复习提纲_2023秋.pdf',toPending:true,detail:'旧版本，可一键撤销',arc:true});
+    add({action:'move',title:'移入待清理 · 数智编程_课件_最终版_副本.pdf',fileName:'数智编程_课件_最终版_副本.pdf',toPending:true,detail:'内容完全相同，判定为重复',arc:true});
   }else if(danger){
     add({action:'delete',title:'删除「下载」中 3 张重复截图',detail:'删除后无法自动恢复',danger:true});
     if(smart)makeRenameSteps().forEach(add);
@@ -547,6 +554,13 @@ function renderStep(pid,s){
     extra='<div class="img-step">'+thumb+'<div class="img-meta"><div class="img-name" onclick="openImage('+pid+','+s.id+')" title="点击查看大图">'+esc(s.imageFile)+'</div>'+
       (s.targetFolder?'<div class="img-cls">识别为 <b>'+esc(s.targetFolder)+'</b></div>':'')+
       (s.detail?'<div class="tn-detail">'+esc(s.detail)+'</div>':'')+'</div></div>';
+  }else if(s.fileName){
+    // 归档/去重步骤：显示被处理的具体文件名，点击用系统默认程序打开查看
+    const fi=s.action==='keep'?'✓':'📄';
+    extra='<div class="img-step file-step'+(s.action==='keep'?' kept':'')+'">'+
+      '<div class="img-thumb file-thumb'+(s.action==='keep'?' kept':'')+'" title="点击打开文件" onclick="openFile('+pid+','+s.id+')">'+fi+'</div>'+
+      '<div class="img-meta"><div class="img-name" onclick="openFile('+pid+','+s.id+')" title="点击打开查看">'+esc(s.fileName)+'</div>'+
+      (s.detail?'<div class="tn-detail">'+esc(s.detail)+'</div>':'')+'</div></div>';
   }else if(s.detail){
     extra='<div class="tn-detail">'+esc(s.detail)+'</div>';
   }
@@ -558,7 +572,11 @@ function renderStep(pid,s){
     const moved=s.manualMoved?' moved':'';
     tagHtml='<button type="button" class="tag move'+moved+'" title="改到其它分类" onclick="event.preventDefault();event.stopPropagation();openMovePop(this,'+pid+','+s.id+')">'+STEP_TAG[s.action]+' ▾</button>';
   }
-  return '<div class="tree-node'+(s.danger?' danger':'')+'" data-step="'+s.id+'"><label class="tn-head"><input type="checkbox" '+(s.sel?'checked':'')+' onchange="toggleStep('+pid+','+s.id+',this.checked)"><span class="tn-ic">'+STEP_ICON[s.action]+'</span><span class="tn-title">'+esc(s.title)+'</span>'+tagHtml+'</label>'+extra+'</div>';
+  // 「保留」是结论展示，不是可执行操作：勾选框只读，避免用户误以为要执行它
+  const chk=s.action==='keep'
+    ? '<input type="checkbox" checked disabled title="最新版保留在原位，无需操作">'
+    : '<input type="checkbox" '+(s.sel?'checked':'')+' onchange="toggleStep('+pid+','+s.id+',this.checked)">';
+  return '<div class="tree-node'+(s.danger?' danger':'')+(s.action==='keep'?' kept':'')+'" data-step="'+s.id+'"><label class="tn-head">'+chk+'<span class="tn-ic'+(s.action==='keep'?' kept':'')+'">'+STEP_ICON[s.action]+'</span><span class="tn-title">'+esc(s.title)+'</span>'+tagHtml+'</label>'+extra+'</div>';
 }
 // —— 图片分类：点「移动」弹出目标分类选择，用户可手动纠正识别错误 ——
 const IMAGE_CATEGORIES=['风景','动物','食物','其他图片'];
@@ -966,7 +984,8 @@ async function execPlan(m,steps){
       if(s.action==='create_dir')return {k:'ok',t:'已新建文件夹「'+name+'」',s:s.detail};
       if(s.autoName)return {k:'ok',t:s.title,s:s.detail};
       if(/^保留最新版/.test(s.title))return {k:'ok',t:'已把最新版移入课程文件夹：'+s.title.replace('保留最新版：',''),s:s.detail};
-      return {k:'ok',t:s.title.replace('移入待清理：','已把旧版移入「待清理」：'),s:s.detail+'，可一键撤销'};
+      if(/^归入 /.test(s.title))return {k:'ok',t:'已归入课程文件夹：'+s.title.replace(/^归入 /,''),s:s.detail};
+      return {k:'ok',t:s.title.replace(/^移入待清理[·：]\s*/,'已把旧版移入「待清理」：'),s:s.detail+'，可一键撤销'};
     }
     if(s.action==='delete')return {k:'warn',t:'「重复截图」等 3 个文件已删除',s:'删除不可自动恢复'};
     if(s.action==='rename')return {k:'ok',t:'已重命名「'+s.old+'」为「'+s.neu+'」',s:'依据读取到的文档内容生成'+(s.opts&&s.opts[s.nameIdx||0]?'，采用「'+s.opts[s.nameIdx||0].style+'」方案':'')};
@@ -1019,6 +1038,7 @@ function askClearPending(){
 function cancelClearPending(){$('clearMask').style.display='none'}
 // 点击方案里的图片缩略图/文件名查看大图；真实模式会被适配层覆盖
 function openImage(pid,sid){showToast('演示预览不支持打开原图，请在软件中使用')}
+function openFile(pid,sid){showToast('演示预览不支持打开本地文件，请在软件中使用')}
 // 刷新单个文件夹的文件数；真实模式会被适配层覆盖为重新读取磁盘
 function refreshFolder(id){
   const f=S.folders.find(x=>x.id===id);
@@ -1057,7 +1077,13 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
   function toSteps(plan){
     return (plan||[]).map((p,i)=>{
       const s={id:i,sel:true,nameIdx:p.selected||0,real:true};
-      if(p.action==='create_dir'){
+      if(p.action==='keep'){
+        // 归档去重结论：最新版留在原位，仅展示、不参与执行
+        s.action='keep';s.sel=false;
+        s.fileName=p.fileName||base(p.src);
+        s.title='最新版 · '+s.fileName;
+        s.detail=p.reason||'判定为最新版，保留在原位置';
+      }else if(p.action==='create_dir'){
         const name=base(p.path);
         s.action='create_dir';s.title='新建「'+name+'」文件夹';s.detail=p.reason||'根据文件内容自动命名';
         s.opts=(p.options&&p.options.length?p.options:[{style:'推荐',name,reason:p.reason||'自动生成'}]).concat([customOpt()]);
@@ -1069,12 +1095,18 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
       }else if(p.action==='move'){
         s.action='move';
         // 图片内容分类：带上文件名 + 缩略图，界面里直接显示图片，方便肉眼确认
-        if(p.fileName){
+        if(p.fileName&&p.targetFolder){
           s.imageFile=p.fileName; s.thumb=p.thumb||null; s.targetFolder=p.targetFolder||'';
           s.origFolder=s.targetFolder; // 记住 AI 原始识别分类，移回时恢复原始描述
           s.title=(p.targetFolder?('归入「'+p.targetFolder+'」'):'归入对应文件夹')+' · '+p.fileName;
           s.detail=p.reason||'画面识别分类，文件名保持原样';
           s.origDetail=s.detail;
+        }else if(p.fileName){
+          // 归档/去重：显示被移动的具体文件名，点击可打开查看
+          s.fileName=p.fileName;s.toPending=!!p.toPending;
+          s.title=(p.toPending?'移入待清理 · ':'归入 ')+p.fileName;
+          s.detail=p.reason||'文件名保持原样';
+          if(p.why)s.why=p.why;
         }else{
           s.title=p.reason||'移动文件到目标文件夹';s.detail='文件名保持原样';
         }
@@ -1090,7 +1122,9 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
     const a=r.action||(step&&step.action);
     if(a==='create_dir')return {k:'ok',t:'已新建文件夹「'+base((r.detail&&r.detail.src)||(step&&step.path))+'」'};
     if(a==='rename')return {k:'ok',t:'已重命名「'+((r.detail&&r.detail.oldName)||(step&&base(step.src)))+'」为「'+((r.detail&&r.detail.newName)||(step&&base(step.dst)))+'」',s:'采用「'+((step&&step.opts&&step.opts[step.nameIdx||0]&&step.opts[step.nameIdx||0].style)||'推荐')+'」方案'};
-    if(a==='move')return {k:'ok',t:'已移动「'+base((r.detail&&r.detail.src)||(step&&step.src))+'」到「'+base((r.detail&&r.detail.dst)||(step&&step.dst))+'」',s:'文件名保持原样'};
+    if(a==='move')return step&&step.toPending
+      ? {k:'ok',t:'已把旧版移入「待清理」：'+base((r.detail&&r.detail.src)||(step&&step.src)),s:'文件名保持原样，可一键撤销'}
+      : {k:'ok',t:'已移动「'+base((r.detail&&r.detail.src)||(step&&step.src))+'」到「'+base((r.detail&&r.detail.dst)||(step&&step.dst))+'」',s:'文件名保持原样'};
     if(a==='delete')return {k:'warn',t:'已删除「'+base((r.detail&&r.detail.src)||(step&&step.path))+'」'};
     return {k:'ok',t:'已完成一步整理'};
   }
@@ -1271,6 +1305,7 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
             logMsg.logs.push(resultLog(p.result,{
               action:st&&st.action,
               src:(st&&st.src)&&base(st.src), dst:(st&&st.dst)&&base(st.dst), path:(st&&st.path)&&base(st.path),
+              toPending:!!(st&&st.toPending),
               opts:s.opts, nameIdx:s.nameIdx
             }));
             renderChat();
@@ -1345,6 +1380,20 @@ if(!S.folders.length)setTimeout(showPrivacy,150);
     if(typeof api.imageOpen!=='function'){showToast('当前版本不支持查看大图');return}
     try{
       const r=await api.imageOpen(f.path,st.imageFile);
+      if(r&&r.ok===false)showToast('打开失败：'+(r.error||'未知错误'));
+    }catch(e){showToast('打开失败：'+(e.message||e))}
+  };
+
+  // ---- 查看归档/去重步骤里的具体文件：用系统默认程序打开沙箱内的文件 ----
+  openFile=async function(pid,sid){
+    const m=S.msgs.find(x=>x.id===pid);
+    const st=m&&m.steps&&m.steps.find(x=>x.id===sid);
+    if(!st||!st.fileName){showToast('未找到文件');return}
+    const f=curFolder();
+    if(!f||!f.path){showToast('请先选择工作区');return}
+    if(typeof api.fileOpen!=='function'){showToast('当前版本不支持查看文件');return}
+    try{
+      const r=await api.fileOpen(f.path,st.fileName);
       if(r&&r.ok===false)showToast('打开失败：'+(r.error||'未知错误'));
     }catch(e){showToast('打开失败：'+(e.message||e))}
   };

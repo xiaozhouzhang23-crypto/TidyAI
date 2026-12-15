@@ -53,6 +53,9 @@ function logAction(taskId, stepIndex, action, detail, status, errorMessage, exec
 
 function executeStep(step) {
   switch (step.action) {
+    // 归档方案里的「保留最新版」是展示结论：文件留在原位，不产生实际文件操作
+    case 'keep':
+      return { src: step.src, kept: true };
     case 'create_dir': {
       const target = assertSafe(step.path, { allowRootItself: false });
       if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true });
@@ -86,6 +89,10 @@ function executeStep(step) {
 
 // 执行单步并落库：同步与异步版本共用，保证行为一致
 function executeOne(taskId, index, step, now, beforeStep) {
+  // 「保留最新版」是方案里的展示结论，文件本就在原位：不落执行日志、不参与撤销
+  if (step.action === 'keep') {
+    return { step: index, action: 'keep', ok: true, detail: { kept: true } };
+  }
   try {
     if (beforeStep) beforeStep(step, index);
     const detail = executeStep(step);

@@ -191,13 +191,23 @@ function buildArchivePlan(instruction, rootDir) {
     resolve(items, (keeper) => `与「${keeper.name}」内容完全相同`);
   }
 
-  // ---------------- 生成计划：先建目录，再移动 ----------------
+  // ---------------- 生成计划 ----------------
+  // 展示顺序：保留结论 → 课程目录/归档 → 待清理目录 → 旧版移入待清理（永远在最后）
   const plan = [];
   const reasons = [];
   const keepers = metas.filter((m) => keep.has(m.full));
   const duplicates = metas.filter((m) => drop.has(m.full));
   const courseDirs = [...new Set(keepers.filter((m) => m.course).map((m) => m.course))];
 
+  // 1) 每组先给出「保留最新版」结论：纯展示步骤，前端不勾选、不参与执行
+  for (const m of keepers) {
+    plan.push({
+      action: 'keep', src: m.full, fileName: m.name,
+      reason: `判定为最新版，保留在原位置${m.course ? '，随后归入「' + m.course + '」' : '，文件名与位置都不变'}`
+    });
+  }
+
+  // 2) 课程目录与归档移动
   for (const course of courseDirs) {
     const dir = path.join(rootDir, course);
     if (!fs.existsSync(dir)) {
@@ -205,6 +215,16 @@ function buildArchivePlan(instruction, rootDir) {
       reasons.push(`按课程归档：新建「${course}」文件夹`);
     }
   }
+  for (const m of keepers) {
+    if (!m.course) continue;
+    plan.push({
+      action: 'move', src: m.full, fileName: m.name,
+      dst: uniqueDst(path.join(rootDir, m.course), m.name),
+      reason: `最新版归入「${m.course}」`
+    });
+  }
+
+  // 3) 待清理目录 + 旧版移入待清理——始终排在方案最后
   if (duplicates.length) {
     const pending = path.join(rootDir, PENDING_DIR);
     if (!fs.existsSync(pending)) {
@@ -212,20 +232,13 @@ function buildArchivePlan(instruction, rootDir) {
       reasons.push(`为旧版本建立「${PENDING_DIR}」区（不删除，随时可撤销）`);
     }
   }
-
-  for (const m of keepers) {
-    if (!m.course) continue;
-    plan.push({
-      action: 'move', src: m.full,
-      dst: uniqueDst(path.join(rootDir, m.course), m.name),
-      reason: `最新版「${m.name}」归入「${m.course}」`
-    });
-  }
   for (const m of duplicates) {
+    const why = drop.get(m.full) || '';
     plan.push({
       action: 'move', src: m.full,
       dst: uniqueDst(path.join(rootDir, PENDING_DIR), m.name),
-      reason: drop.get(m.full)
+      fileName: m.name, toPending: true, why,
+      reason: /内容完全相同/.test(why) ? '内容完全相同，移入待清理' : '旧版本，移入待清理'
     });
   }
 

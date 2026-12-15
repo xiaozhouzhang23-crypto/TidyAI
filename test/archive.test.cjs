@@ -105,4 +105,14 @@ assert.ok(qResult.plan.filter((s) => s.action === 'move').length === 2,
 assert.ok(!qResult.plan.some((s) => s.action === 'delete'), '归档绝不生成删除步骤');
 console.log('✓ 8. 全角序号副本（1）（2）正确归一并去重（修复 0 步方案）');
 
-console.log('\n归档能力测试全部通过（8 项）');
+// ---------- 9. 展示规则：保留结论在最前、待清理在最后、文件名可见且文案简短 ----------
+assert.equal(qResult.plan[0].action, 'keep', '保留最新版应作为第一条展示步骤');
+const lastMove = qResult.plan.filter((s) => s.action === 'move').at(-1);
+assert.equal(lastMove.toPending, true, '最后一步应是移入待清理');
+assert.ok(qResult.plan.filter((s) => s.action === 'keep').every((s) => s.fileName),
+  '保留步骤应带文件名供点开查看');
+assert.ok(qResult.plan.filter((s) => s.toPending).every((s) => s.fileName && s.reason.length < 20),
+  '待清理步骤应显示被移走的文件名，且不再重复整句版本说明');
+console.log('✓ 9. 展示规则：保留在前、待清理在后、文件名可见、文案简短');
+
+console.log('\n归档能力测试全部通过（9 项）');
