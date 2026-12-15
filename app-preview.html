@@ -330,11 +330,10 @@ const CANDIDATES=['下载','桌面','文档','项目资料'];
 const DEFAULT_PHRASES=[
   '把重复的文件删掉，只保留最新版',
   '把课件按课程归档',
-  '读内容自动命名文件夹，文件名保持原样',
+  '识别文件中的图片并分类',
   '把这些文件按内容重命名',
   '把图片和截图放进「照片」文件夹',
-  '挑出所有 PDF 放进「参考资料」文件夹',
-  '识别文件中的图片并分类'
+  '挑出所有 PDF 放进「参考资料」文件夹'
 ];
 // 归档优先于删除：它只移动不删除，全部可撤销
 const ARCHIVE_RE=/归档|去重|按课程|(?:重复|多份|一样的|相同的|副本|同一份).{0,16}(?:删除|删掉|删去|清理|清掉|清除|移除|去掉|去除|保留|只留|留下|留着|留一个)|(?:删除|删掉|删去|清理|清掉|清除|移除|去掉|去除).{0,16}(?:重复|多份|一样的|相同的|副本|同一份)|(?:保留|只留|留下|留着).{0,10}(?:最新|新版|新的|最终版?|定稿|一份|一个)/;
@@ -346,7 +345,12 @@ const IMAGE_CLASSIFY_RE=(()=>{const hasImage=/图片|照片|图像|相片|image|
 const SMART_RE=/按内容重命名|重命名文件|修改文件名|给文件.{0,4}改名/;
 const STEP_ICON={create_dir:'＋',rename:'✎',move:'→',delete:'⌫',keep:'✓'};
 const STEP_TAG={create_dir:'新建',rename:'重命名',move:'移动',delete:'删除',keep:'保留'};
-function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v3'));if(Array.isArray(v)&&v.length){return v.map(x=>x==='把这些图片按内容分类'?'识别文件中的图片并分类':x)}return DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
+function loadPhrases(){try{const v=JSON.parse(localStorage.getItem('tidyai_phrases_v3'));if(Array.isArray(v)&&v.length){
+  // 迁移旧列表：删掉「读内容自动命名文件夹」指令，旧图片文案换新，并把「识别文件中的图片并分类」移到第三位
+  let arr=v.filter(x=>x!=='读内容自动命名文件夹，文件名保持原样').map(x=>x==='把这些图片按内容分类'?'识别文件中的图片并分类':x);
+  const img='识别文件中的图片并分类';arr=arr.filter(x=>x!==img);arr.splice(2,0,img);
+  return arr;
+}return DEFAULT_PHRASES.slice()}catch(e){return DEFAULT_PHRASES.slice()}}
 function savePhrases(){try{localStorage.setItem('tidyai_phrases_v3',JSON.stringify(S.phrases))}catch(e){}}
 function loadRecords(){try{const v=JSON.parse(localStorage.getItem('tidyai_records'));return Array.isArray(v)?v:[]}catch(e){return []}}
 function saveRecords(){try{localStorage.setItem('tidyai_records',JSON.stringify(S.records))}catch(e){}}
