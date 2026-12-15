@@ -56,21 +56,32 @@ function readSnippet(file, maxBytes = 4096) {
   }
 }
 
-// 归一化「同一份课件的不同版本」：剥掉版本号/final/学期/副本等标记
+// 归一化「同一份课件的不同版本」：剥掉版本号/final/学期/副本等标记。
+// macOS 复制粘贴对中文文件名会自动加「（1）」「（2）」这类全角序号，
+// 必须与半角 (1)、方括号 [1] 一并剥掉，否则副本无法归为同一组。
 function canonicalKey(name) {
   const ext = path.extname(name).toLowerCase();
   const base = path.basename(name, ext)
-    .replace(/[\s_\-]*(?:v\s*\d+|第\s*\d+\s*版|final|最终版?|定稿|完稿|最新版|终版|副本|copy|\(\d+\)|20\d{2}\s*[春夏秋冬]|20\d{2}[-年.]\d{1,2})[\s_\-]*/gi, '')
+    .replace(/[\s_\-]*(?:v\s*\d+|第\s*\d+\s*版|final|最终版?|定稿|完稿|最新版|终版|副本|copy|[\(（\[【]\s*\d+\s*[\)）\]】])[\s_\-]*/gi, '')
+    .replace(/20\d{2}\s*[春夏秋冬]|20\d{2}[-年.]\d{1,2}/gi, '')
     .replace(/[\s_\-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .toLowerCase();
   return { key: base, ext };
 }
 
-// 版本打分：final > 学期/日期 > 版本号 > 修改时间
-function versionScore(name, mtimeMs) {
+// 提取复制序号：(1)/（2）/[3] → 数字；用于版本打分（序号越大通常越新）
+function copyIndex(name) {
+  const m = name.match(/[\(（\[【]\s*(\d+)\s*[\)）\]】]/);
+  return m ? Number(m[1]) : 0;
+}
+
+// 版本打分：final > 学期/日期 > 版本号 > 复制序号 > 修改时间
+// content 可选：文档开头片段，捕捉「文件名没写定稿、但内容里写了最终定稿」的情况
+function versionScore(name, mtimeMs, content = '') {
   let score = 0;
   if (/final|最终|定稿|完稿|最新版|终版/i.test(name)) score += 10000000;
+  else if (/final|最终版|定稿|完稿|最终定稿/i.test(String(content || '').slice(0, 64))) score += 9000000;
 
   const term = name.match(/(20\d{2})\s*([春夏秋冬])/);
   const date = name.match(/(20\d{2})[-年.](\d{1,2})/);
@@ -80,7 +91,12 @@ function versionScore(name, mtimeMs) {
   const ver = name.match(/(?:^|[^a-z0-9])v\s*(\d+)/i) || name.match(/第\s*(\d+)\s*版/);
   if (ver) score += Math.min(99, Number(ver[1])) * 10000;
 
-  score += Math.floor(mtimeMs / 60000) % 10000;
+  // 复制序号仅作很弱的次级信号（同内容时序号大者略新），不盖过修改时间
+  score += Math.min(999, copyIndex(name)) / 1000000;
+
+  // 修改时间为主：用相对 epoch 的分钟数保留整数位，毫秒补足小数，
+  // 保证「最后修改的那份」总是最新版（无后缀定稿通常最后保存）。
+  score += mtimeMs / 1000 / 1000;
   return score;
 }
 
@@ -90,6 +106,7 @@ function versionReason(name) {
   if (ver) return `版本号 v${ver[1]}`;
   const term = name.match(/(20\d{2})\s*([春夏秋冬])/);
   if (term) return `${term[1]} ${term[2]}学期`;
+  if (copyIndex(name) > 0) return `更新的一份（序号 ${copyIndex(name)}）`;
   return '修改时间更新';
 }
 
@@ -122,7 +139,7 @@ function buildArchivePlan(instruction, rootDir) {
       name: e.name, full, ext, key,
       course: courseOf(e.name, content),
       hash: sha256(full),
-      score: versionScore(e.name, stat.mtimeMs),
+      score: versionScore(e.name, stat.mtimeMs, content),
       mtimeMs: stat.mtimeMs
     };
   });

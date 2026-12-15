@@ -90,4 +90,19 @@ assert.ok(viaRules.archive, '规则引擎应走归档通道');
 assert.equal(viaRules.plan.some((s) => s.action === 'delete'), false);
 console.log('✓ 7. 规则引擎 / AI 网关归档通道接通');
 
-console.log('\n归档能力测试全部通过（7 项）');
+// ---------- 8. macOS 中文文件名的全角序号副本（回归：曾因未识别全角括号导致 0 步方案） ----------
+const rootQ = path.join(tmp, '全角副本');
+fs.mkdirSync(rootQ, { recursive: true });
+const BASEQ = '社区药店药品进销存管理系统';
+for (const [i, n] of [`${BASEQ}.docx`, `${BASEQ}（1）.docx`, `${BASEQ}（2）.docx`].entries()) {
+  fs.writeFileSync(path.join(rootQ, n), '不同版本内容 ' + i);
+}
+assert.equal(archive.canonicalKey(`${BASEQ}（1）.docx`).key, archive.canonicalKey(`${BASEQ}.docx`).key,
+  '全角序号应与原名归一为同一 key');
+const qResult = archive.buildArchivePlan('把重复的文件删掉，只保留最新版', rootQ);
+assert.ok(qResult.plan.filter((s) => s.action === 'move').length === 2,
+  '应把两份旧副本移入待清理');
+assert.ok(!qResult.plan.some((s) => s.action === 'delete'), '归档绝不生成删除步骤');
+console.log('✓ 8. 全角序号副本（1）（2）正确归一并去重（修复 0 步方案）');
+
+console.log('\n归档能力测试全部通过（8 项）');
