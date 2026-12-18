@@ -78,6 +78,8 @@ async function main() {
   assert.ok(built.plan.length >= 2, '应生成建目录 + 移动至少两步，不能 0 步');
   assert.ok(built.plan.some((s) => s.action === 'create_dir'));
   assert.ok(built.plan.some((s) => s.action === 'move'));
+  assert.ok(built.plan.filter((s) => s.action === 'move').every((s) => s.fileName),
+    '每个 move 步骤必须带 fileName，否则界面看不见文件、无法点开');
   assert.ok(!built.plan.some((s) => s.action === 'delete'), '绝不生成删除');
   const realRoot = fs.realpathSync.native(root);
   assert.ok(built.plan.every((s) => {

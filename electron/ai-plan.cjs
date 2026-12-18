@@ -70,6 +70,9 @@ function buildAIPlan(decision, rootDir, allowRename = false) {
       action: 'move',
       src: wantName ? path.join(safeRoot, movingName) : src,
       dst,
+      // 带上被移动的文件名：前端靠它显示具体文件并支持点击打开查看。
+      // 缺失时界面只显示 reason（判断理由），用户会误以为“看不见文件”。
+      fileName: movingName,
       reason: `AI 判断归入「${dirName}」：${d.reason}`
     });
   }
