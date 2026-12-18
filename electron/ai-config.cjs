@@ -46,14 +46,22 @@ function configFile() {
   return path.join(dir, 'ai-config.json');
 }
 
+// 模型名/地址不允许含空白字符。用户手滑输入 "deepseek- flash" 这类值时，
+// 服务端只返回 400，界面却显示笼统的“连接失败”，很难定位。读和写两端都清洗，
+// 这样即使配置文件里已经存了带空格的旧值，下次读取也会自动纠正。
+// apiKey 只去首尾空格，不动中间字符（避免破坏密钥）。
+function cleanToken(v) {
+  return String(v || '').replace(/\s+/g, '').trim();
+}
+
 function readConfig() {
   try {
     const c = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
     return {
       preset: c.preset || 'deepseek',
-      endpoint: c.endpoint || '',
-      apiKey: c.apiKey || '',
-      model: c.model || '',
+      endpoint: String(c.endpoint || '').trim(),
+      apiKey: String(c.apiKey || '').trim(),
+      model: cleanToken(c.model),
       enabled: !!c.enabled
     };
   } catch {
@@ -72,7 +80,7 @@ function writeConfig(cfg) {
     preset: String(cfg.preset || 'custom'),
     endpoint: String(cfg.endpoint || '').trim(),
     apiKey: nextKey || prev.apiKey,
-    model: String(cfg.model || '').trim(),
+    model: cleanToken(cfg.model),
     enabled: !!cfg.enabled,
     at: new Date().toISOString()
   };
