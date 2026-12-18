@@ -44,6 +44,9 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // AI 配置、隐私标记等轻量 JSON 与数据库同放 userData，避免打包后
+  // process.cwd() 指向不可写目录导致配置保存失败（保存按钮看似无反应）。
+  process.env.TIDYAI_USERDATA = app.getPath('userData');
   initDb(app.getPath('userData'));
   // 用已授权的目录初始化安全白名单
   const roots = getDb().prepare('SELECT path FROM watch_directories WHERE enabled = 1').all().map((r) => r.path);

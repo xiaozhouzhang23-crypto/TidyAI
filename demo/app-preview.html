@@ -832,7 +832,9 @@ function collectAIForm(){
 }
 function applyAIConfig(){
   collectAIForm();
-  saveAIConfig(aiCfg).then(()=>showToast('AI 配置已保存到本机','success'));
+  Promise.resolve(saveAIConfig(aiCfg))
+    .then(()=>showToast('AI 配置已保存到本机','success'))
+    .catch(e=>showToast('保存失败：'+(e&&e.message?e.message:'请重试')));
 }
 function runAITest(){
   collectAIForm();
@@ -1158,8 +1160,10 @@ function doClearPending(){
   renderAll();
 }
 loadAIConfig().then(renderAll);renderAll();
-// 首次启动：未授权任何文件夹时，自动弹出隐私与安全声明引导
-if(!S.folders.length)setTimeout(showPrivacy,150);
+// 首次启动：演示态才用本地数据立即弹隐私引导；
+// 真实态（Electron）由底部 boot() 读 SQLite + 隐私状态后再决定是否弹，
+// 避免“已授权的文件夹还没读出来就先弹框、每次都要求重新选择”。
+if(!S.folders.length)setTimeout(function(){if(!window.__TIDYAI_REAL__)showPrivacy()},150);
 
 /* ==================================================================
    真实模式适配层：在 Electron 里 window.tidyai 由 preload 注入，

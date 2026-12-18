@@ -64,10 +64,14 @@ function readConfig() {
 function writeConfig(cfg) {
   const dir = path.dirname(configFile());
   fs.mkdirSync(dir, { recursive: true });
+  // 约定：apiKey 留空=不修改（界面只显示打码值，保存时不会重发完整 Key）。
+  // 若直接写空串会把用户已存的 Key 清掉，导致保存后反而变成未配置。
+  const prev = readConfig();
+  const nextKey = String(cfg.apiKey || '').trim();
   const safe = {
     preset: String(cfg.preset || 'custom'),
     endpoint: String(cfg.endpoint || '').trim(),
-    apiKey: String(cfg.apiKey || '').trim(),
+    apiKey: nextKey || prev.apiKey,
     model: String(cfg.model || '').trim(),
     enabled: !!cfg.enabled,
     at: new Date().toISOString()
