@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { initDb, getDb } = require('./db.cjs');
@@ -38,6 +38,20 @@ function createWindow() {
   });
 
   win.loadFile(rendererHtml());
+
+  // 录制专用：仅在显式设置 TIDYAI_RECORD_MODE 时生效，正常启动完全不受影响。
+  // 'fullscreen' → 原生全屏；'large' → 整屏无边框大窗口（ Finder 浮层在 macOS 上更稳）。
+  try {
+    const mode = process.env.TIDYAI_RECORD_MODE;
+    if (mode === 'fullscreen') {
+      win.setFullScreen(true);
+    } else if (mode === 'large') {
+      const disp = screen.getPrimaryDisplay();
+      const wa = disp.workArea; // 扣除菜单栏和 Dock
+      win.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+    }
+  } catch (e) {}
+
   if (isDev && process.env.TIDYAI_DEVTOOLS === '1') {
     win.webContents.openDevTools({ mode: 'detach' });
   }
