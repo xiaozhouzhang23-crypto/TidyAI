@@ -46,7 +46,8 @@ function buildMessages(instruction, files) {
 // 收集文件清单 + 真实内容摘要（从缓存取，缓存由上层预读注入）
 function collectFiles(rootDir) {
   const entries = fs.readdirSync(rootDir, { withFileTypes: true });
-  return entries.filter((e) => e.isFile()).map((e) => {
+  // 隐藏文件（.DS_Store / ._*) 不参与语义整理，避免被 AI 纳入方案后点击打开报错。
+  return entries.filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => {
     const full = path.join(rootDir, e.name);
     const content = docCache.get(full);
     let size = 0;

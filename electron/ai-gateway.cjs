@@ -50,6 +50,16 @@ async function planWithFallback(instruction, rootDir, options = {}) {
     await docCache.prefetch(rootDir, fs, path);
   } catch {}
 
+  // ---- 分支 1.5：归档 / 去重 —— 强制走本地 archive 逻辑，绝不进 AI ----
+  // 原因：SHA-256 判重、版本号判新旧、旧版移入「待清理」都是确定性计算，
+  // 模型提示词里没有「去重」语义，若交给 AI 会把所有文件误归入同一个文件夹，
+  // 且可能把 .DS_Store 等隐藏文件纳入方案。这与 archive.cjs「归档场景强制本地规则」
+  // 的设计一致，也符合「AI 做语义决策、代码做安全执行」的边界。
+  if (wantsArchive(instruction)) {
+    const local = safeLocalPlan(instruction, rootDir, options);
+    return { ...local, source: 'offline', notice: null };
+  }
+
   // ---- 分支 2：AI 已就绪 → 调用真实模型做语义决策 ----
   const status = aiConfig.getStatus();
   if (status.ready && !options.forceNetworkError) {

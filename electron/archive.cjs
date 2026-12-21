@@ -183,7 +183,9 @@ function uniqueDst(dir, name) {
  */
 function buildArchivePlan(instruction, rootDir) {
   const entries = fs.readdirSync(rootDir, { withFileTypes: true });
-  const metas = entries.filter((e) => e.isFile()).map((e) => {
+  // 排除 macOS / 系统隐藏文件（.DS_Store、._* 等）：它们不是待整理文件，
+  // 纳入方案会导致「归入整理结果」或点击打开时报「无法打开 .DS_Store」。
+  const metas = entries.filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => {
     const full = path.join(rootDir, e.name);
     const stat = fs.statSync(full);
     const content = readSnippet(full);
