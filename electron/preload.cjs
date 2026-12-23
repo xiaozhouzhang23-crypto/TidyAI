@@ -5,6 +5,7 @@ const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('tidyai', {
   platform: process.platform,
   ping: () => call('app:ping'),
+  netStatus: () => call('net:status'),
   privacyStatus: () => call('privacy:status'),
   privacyAck: () => call('privacy:ack'),
   aiStatus: () => call('ai:status'),

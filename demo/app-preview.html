@@ -146,6 +146,8 @@ button.tag.move.moved{background:var(--ok-soft);border-color:var(--ok);color:var
 .sumline{margin-top:10px;font-size:11px;color:var(--ink2);display:flex;align-items:center;gap:12px}
 .sumline b{color:var(--ink);font-weight:600}
 .notice{background:var(--warn-soft);color:var(--warn);border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:8px}
+.offline-banner{background:#fff5e6;color:#a85c00;border-bottom:1px solid #f3d6ac;padding:9px 16px;font-size:12px;line-height:1.5;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.offline-banner b{font-weight:600}
 .plan-progress{background:var(--brand-soft);border-radius:10px;padding:12px 14px;margin-bottom:8px;min-width:230px}
 .pp-head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--brand);font-weight:500}
 .pp-spin{width:13px;height:13px;border:2px solid var(--brand);border-top-color:transparent;border-radius:50%;display:inline-block;animation:pp-spin .8s linear infinite;flex-shrink:0}
@@ -303,6 +305,7 @@ html.electron-native .titlebar{display:none}
       <div class="side-foot">文件仅在本机处理，不会上传</div>
     </aside>
     <main class="main">
+      <div class="offline-banner" id="offlineBanner" style="display:none">⚠ <b>网络已断开</b> · AI 语义分析暂不可用，已自动降级为本地离线整理（其余功能照常可用，联网后自动恢复）</div>
       <div class="statusbar" id="statusbar"></div>
       <div class="chat" id="chat"></div>
       <div class="composer-wrap">
@@ -1374,8 +1377,42 @@ if(!S.folders.length)setTimeout(function(){if(!window.__TIDYAI_REAL__)showPrivac
     }catch(e){}
   }
 
+  // ---- 断网检测与明确提示：常驻横幅 + 对话流持久提示，避免 toast 一闪而过 ----
+  let netOnline = true, netWatchStarted = false;
+  function setOfflineUI(offline){
+    const b=$('offlineBanner');if(!b)return;
+    const changed = offline === netOnline;
+    b.style.display = offline ? 'flex' : 'none';
+    if(!changed)return;
+    netOnline = !offline;
+    if(netOnline)showToast('网络已恢复，AI 语义分析可用','success');
+    else{
+      showToast('⚠ 网络已断开，已切换到本地离线整理');
+      if(S.folders.length){
+        S.msgs.push({role:'ai',kind:'notice',text:'⚠ 检测到网络已断开：AI 语义分析暂不可用，已自动降级为本地离线整理。文件整理、去重、图片识别等本地功能照常可用，联网后会自动恢复。'});
+        renderChatKeepScroll();
+      }
+    }
+  }
+  async function checkNetwork(){
+    let online = typeof navigator!=='undefined' ? navigator.onLine : true;
+    if(typeof api.netStatus==='function'){
+      try{const r=await api.netStatus();online=online&&!!(r&&r.online)}catch(e){}
+    }
+    setOfflineUI(!online);
+    return online;
+  }
+  function startNetworkWatch(){
+    if(netWatchStarted)return;netWatchStarted=true;
+    window.addEventListener('online',()=>checkNetwork());
+    window.addEventListener('offline',()=>checkNetwork());
+    checkNetwork();
+    setInterval(checkNetwork,3000);
+  }
+
   // ---- 生成方案：真实规则引擎 / 离线降级 ----
   send=async function(){
+    await checkNetwork();
     if(!S.folders.length){showToast('请先授权一个文件夹');showPrivacy();return}
     if(S.busy){showToast('正在生成方案，请稍候');return}
     const v=$('inp').value.trim();
@@ -1407,7 +1444,11 @@ if(!S.folders.length)setTimeout(function(){if(!window.__TIDYAI_REAL__)showPrivac
       if(S.sid==null){const s={id:S.seq++,folderId:S.cur,msgs:S.msgs,time:nowTime()};S.sessions.push(s);S.sid=s.id}
       S.msgs.push(m);
       S.busy=false;renderAll();
-      if(res.notice)showToast(res.notice);
+      if(res.notice){
+        S.msgs.push({role:'ai',kind:'notice',text:res.notice});
+        showToast(res.notice);
+        renderChatKeepScroll();
+      }
     }catch(e){
       if(offProg)offProg();
       if(prog){const i=S.msgs.indexOf(prog);if(i>=0)S.msgs.splice(i,1)}
@@ -1538,6 +1579,7 @@ if(!S.folders.length)setTimeout(function(){if(!window.__TIDYAI_REAL__)showPrivac
 
   // ---- 启动：读真实目录 + 隐私状态 ----
   (async function boot(){
+    startNetworkWatch();
     await loadAIConfig();
     await loadRealFolders();
     renderAll();

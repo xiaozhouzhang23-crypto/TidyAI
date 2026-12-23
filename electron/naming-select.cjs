@@ -26,10 +26,14 @@ function applyNameSelections(plan, selections = {}) {
   for (const key of Object.keys(selections)) {
     const index = Number(key);
     const step = steps[index];
-    if (!step || !Array.isArray(step.options)) continue;
+    if (!step) continue;
+    const opts = Array.isArray(step.options) ? step.options : [];
     const raw = selections[key];
     const isCustom = typeof raw === 'string' && !/^\d+$/.test(raw);
-    const choice = isCustom ? null : step.options[Number(raw)];
+    // 本地归档/去重生成的 create_dir 步骤不带 options，但前端仍提供「推荐 + 自定义输入」。
+    // 此时自定义名必须直接生效，不能因 options 缺失被静默忽略（否则界面改了名、执行却用旧名）。
+    if (!opts.length && !isCustom) continue;
+    const choice = isCustom ? null : opts[Number(raw)];
     const newName = isCustom ? raw.trim() : (choice && choice.name);
     // 自定义名只允许纯文件名/文件夹名，拒绝路径分隔符与 .. 防止越出沙箱
     if (!newName || path.basename(newName) !== newName || newName === '.' || newName === '..') continue;

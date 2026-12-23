@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { isOnline } = require('./net-status.cjs');
 const { initDb, getDb } = require('./db.cjs');
 const security = require('./security.cjs');
 const { executePlanAsync, rollbackTask } = require('./executor.cjs');
@@ -335,3 +336,5 @@ ipcMain.handle('pending:clear', (_e, rootDir) => {
 });
 
 ipcMain.handle('app:ping', () => ({ ok: true, time: Date.now() }));
+
+ipcMain.handle('net:status', () => ({ online: isOnline() }));
