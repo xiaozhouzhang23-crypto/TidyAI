@@ -247,24 +247,27 @@ function buildArchivePlan(instruction, rootDir) {
   }
 
   // ---------------- 生成计划 ----------------
-  // 核心语义：识别出课程的文件一律归入对应课程文件夹（不管有没有重复），
-  // 只有判定为旧版/副本的文件才移入待清理；未识别出课程的文件留在原位。
-  // 展示顺序：保留结论 → 课程目录/归档 → 待清理目录 → 旧版移入待清理（永远在最后）
+  // 两种模式：
+  //  A) 纯去重（"删除重复保留最新"等，未提到归档/按课程）：最新版留在原位，
+  //     不新建课程文件夹、不移动任何非重复文件；只把旧版/副本移入「待清理」。
+  //  B) 按课程归档（提到"归档/按课程"）：识别出课程的文件归入对应课程文件夹，
+  //     旧版/副本移入「待清理」，未识别出课程的文件留在原位。
+  // 展示顺序：保留结论 → 课程目录/归档（仅模式 B）→ 待清理目录 → 旧版移入待清理（永远在最后）
+  const dedupOnly = !/归档|按课程|课程分类|按科目|整理课件/.test(String(instruction || ''));
   const plan = [];
   const reasons = [];
   const keepers = metas.filter((m) => keep.has(m.full));
   const duplicates = metas.filter((m) => drop.has(m.full));
   const droppedSet = new Set(duplicates.map((m) => m.full));
-  // 需要归入课程文件夹：所有识别出课程、且不是旧版/副本的文件
-  // （重复组里的胜出者在 keepers 里，无重复的普通文件也一并纳入）
-  const toArchive = metas.filter((m) => m.course && !droppedSet.has(m.full));
+  // 需要归入课程文件夹：仅模式 B 下，所有识别出课程、且不是旧版/副本的文件
+  const toArchive = dedupOnly ? [] : metas.filter((m) => m.course && !droppedSet.has(m.full));
   const courseDirs = [...new Set(toArchive.map((m) => m.course))];
 
   // 1) 每组先给出「保留最新版」结论：纯展示步骤，前端不勾选、不参与执行
   for (const m of keepers) {
     plan.push({
       action: 'keep', src: m.full, fileName: m.name,
-      reason: `判定为最新版，保留在原位置${m.course ? '，随后归入「' + m.course + '」' : '，文件名与位置都不变'}`
+      reason: `判定为最新版，保留在原位置${!dedupOnly && m.course ? '，随后归入「' + m.course + '」' : '，文件名与位置都不变'}`
     });
   }
 
@@ -316,13 +319,17 @@ function buildArchivePlan(instruction, rootDir) {
     };
   }).filter(Boolean);
 
-  const summary = metas.length
-    ? `扫描到 ${metas.length} 个文件，按 ${courseDirs.length} 门课程归档${toArchive.length ? '，' + toArchive.length + ' 个文件归入对应课程文件夹' : ''}${duplicates.length ? '；' + duplicates.length + ' 个旧版/重复文件移入「' + PENDING_DIR + '」（不删除，可撤销）' : ''}`
-    : '沙箱内没有文件，计划为空';
+  const summary = !metas.length
+    ? '沙箱内没有文件，计划为空'
+    : dedupOnly
+      ? `扫描到 ${metas.length} 个文件，判定 ${keepers.length} 份为最新版保留在原位置${duplicates.length ? '；' + duplicates.length + ' 个旧版/重复文件移入「' + PENDING_DIR + '」（不删除，可撤销）' : '，没有发现重复文件'}`
+      : `扫描到 ${metas.length} 个文件，按 ${courseDirs.length} 门课程归档${toArchive.length ? '，' + toArchive.length + ' 个文件归入对应课程文件夹' : ''}${duplicates.length ? '；' + duplicates.length + ' 个旧版/重复文件移入「' + PENDING_DIR + '」（不删除，可撤销）' : ''}`;
 
   const decisions = {
     codeDecides: [
-      '文件名与内容关键词识别课程并按课程建文件夹',
+      dedupOnly
+        ? '纯去重模式：最新版留在原位，只移动旧版/副本，不新建课程文件夹'
+        : '文件名与内容关键词识别课程并按课程建文件夹',
       'SHA-256 内容哈希判定真重复，版本号/final/学期/修改时间判定最新版',
       '旧版本一律移入「待清理」而非物理删除，全部步骤可逆序撤销'
     ],
