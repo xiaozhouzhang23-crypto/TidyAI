@@ -1,6 +1,6 @@
 {
   "name": "tidyai",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "TidyAI 智能整理师 - 本地文件整理 Agent 桌面应用",
   "main": "electron/main.cjs",
   "author": "",

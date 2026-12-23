@@ -26,7 +26,8 @@ function buildMessages(instruction, files) {
     '意图 intent 只能是: classify(按类别归档) / archive(按课程归档) / rename(按内容重命名) / folder(读内容建文件夹) / other。',
     '只输出 JSON，不要任何解释文字。格式：',
     '{"intent":"...", "folderHint":"整体文件夹名(可选)", "decisions":[{"file":"原文件名","folder":"归入的文件夹名","name":"建议的新文件名(含扩展名,不需要改名则留空)","course":"课程名(可选)","reason":"一句中文依据"}]}',
-    '严格要求：decisions 中的 file 必须原样取自输入清单，不得编造文件或路径；folder/name 不得包含 / 或 \\ 或 ..；理由用中文且简短。'
+    '严格要求：decisions 中的 file 必须原样取自输入清单，不得编造文件或路径；folder/name 不得包含 / 或 \\ 或 ..；理由用中文且简短。',
+    '当 intent 为 rename（用户只要求按内容重命名文件）时：只输出 name（建议的新文件名，含原扩展名），folder 与 course 必须留空字符串，绝不新建文件夹、绝不移动文件；内容不足以起名的文件不要放进 decisions。'
   ].join('\n');
   const user = JSON.stringify({
     instruction: String(instruction || ''),

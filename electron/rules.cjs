@@ -53,6 +53,16 @@ function wantsRename(text) {
   return /重命名|改名|重新命名|给文件起.{0,4}名/.test(t);
 }
 
+// 纯重命名：只改文件名，不新建文件夹、不移动文件。
+// 用户明确说「按内容重命名 / 给文件改名」且没有要求归档、分类、移动到某文件夹时成立。
+function wantsRenameOnly(text) {
+  const t = String(text || '');
+  if (!wantsRename(t)) return false;
+  if (wantsArchive(t) || wantsAutoNaming(t) || wantsImageClassify(t)) return false;
+  if (/归档|按课程|按类别|分类|归类|移到|移动到|挪到|放进|放入|归入|整理到|存到|新建.{0,6}文件夹|建个.{0,6}文件夹|建一个.{0,6}文件夹|按内容.{0,6}(建|起).{0,4}文件夹/.test(t)) return false;
+  return true;
+}
+
 // ---------------------------------------------------------------
 // 本地规则引擎：不调用任何 LLM，用「扩展名 + 文件名关键词 + 内容关键词」
 // 把自然语言指令翻译成结构化执行计划。
@@ -215,17 +225,21 @@ function buildPlan(instruction, rootDir, options) {
   if (wantsImageClassify(instruction)) return buildImageClassifyPlan(instruction, rootDir, options || {});
 
   const parsed = parseInstruction(instruction);
+  const renameOnly = wantsRenameOnly(parsed.text);
   const entries = fs.readdirSync(rootDir, { withFileTypes: true });
-  const files = entries.filter((e) => e.isFile()).map((e) => e.name);
+  const files = entries.filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name);
 
   const matched = files.filter((name) => !parsed.filter || categoryOf(name) === parsed.filter);
   const targetName = parsed.target || (parsed.filter ? parsed.filter : '整理结果');
-  const targetDir = path.join(rootDir, targetName);
+  // 纯重命名只在原目录内改名，绝不新建文件夹或移动文件
+  const targetDir = renameOnly ? rootDir : path.join(rootDir, targetName);
 
   const plan = [];
   const reasons = [];
 
-  if (!fs.existsSync(targetDir)) {
+  if (renameOnly) {
+    reasons.push('本次仅按内容重命名文件名，不新建文件夹、不移动文件');
+  } else if (!fs.existsSync(targetDir)) {
     plan.push({ action: 'create_dir', path: targetDir });
     reasons.push(`计划建立文件夹「${targetName}」用于收纳本次整理的文件`);
   } else {
@@ -252,11 +266,15 @@ function buildPlan(instruction, rootDir, options) {
           selected: 0
         });
         reasons.push(`「${name}」内容含关键词，按内容重命名为「${path.basename(renamed)}」`);
-        plan.push({ action: 'move', src: renamed, dst: uniqueDst(targetDir, path.basename(renamed)) });
+        if (!renameOnly) plan.push({ action: 'move', src: renamed, dst: uniqueDst(targetDir, path.basename(renamed)) });
         continue;
       }
     }
 
+    if (renameOnly) {
+      reasons.push(`「${name}」内容不足以生成规范文件名，保持原名与位置不变`);
+      continue;
+    }
     plan.push({ action: 'move', src, dst: uniqueDst(targetDir, name) });
     reasons.push(`「${name}」识别为${category}，移入「${targetName}」`);
   }
@@ -290,4 +308,4 @@ function buildPlan(instruction, rootDir, options) {
   return { plan, summary, reasons, decisions, parsed };
 }
 
-module.exports = { buildPlan, categoryOf, parseInstruction, suggestName, suggestNameOptions, wantsArchive, wantsAutoNaming, wantsImageClassify, wantsRename };
+module.exports = { buildPlan, categoryOf, parseInstruction, suggestName, suggestNameOptions, wantsArchive, wantsAutoNaming, wantsImageClassify, wantsRename, wantsRenameOnly };

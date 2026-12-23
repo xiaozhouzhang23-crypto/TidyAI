@@ -26,15 +26,31 @@ function uniqueDst(dir, name) {
  * @param {object} decision ai-decision.decide() 的返回
  * @param {string} rootDir 已授权沙箱根目录
  * @param {boolean} allowRename 用户是否显式授权改文件名；false 时一律保持文件名原样
+ * @param {object} options { renameOnly: true 时只产出 rename，绝不新建文件夹或移动文件 }
  */
-function buildAIPlan(decision, rootDir, allowRename = false) {
+function buildAIPlan(decision, rootDir, allowRename = false, options = {}) {
   const safeRoot = security.assertSafe(rootDir, { allowRootItself: true });
+  const renameOnly = Boolean(options && options.renameOnly);
   const plan = [];
   const reasons = [];
   const createdDirs = new Set();
 
   for (const d of decision.decisions) {
     const src = security.assertSafe(d.src.full); // 源文件必须在沙箱内
+    // 纯重命名：只在原目录内改文件名，忽略模型给的 folder/course，不建目录也不移动
+    const wantNameOnly = (allowRename && d.name && d.name !== path.basename(src)) ? d.name : null;
+    if (renameOnly) {
+      if (!wantNameOnly) continue;
+      const renamed = uniqueDst(safeRoot, wantNameOnly);
+      plan.push({
+        action: 'rename', src, dst: renamed,
+        reason: `AI 按内容建议命名为「${wantNameOnly}」`,
+        options: [{ style: 'AI 推荐', name: path.basename(renamed), reason: d.reason }],
+        selected: 0
+      });
+      reasons.push(`AI 将「${path.basename(src)}」按内容命名为「${path.basename(renamed)}」`);
+      continue;
+    }
     const dirName = d.course || d.folder;
     const targetDir = path.join(safeRoot, dirName);
     // 目标目录再校验一次（防 .. 之类逃逸），允许目录本身尚不存在
@@ -84,7 +100,9 @@ function buildAIPlan(decision, rootDir, allowRename = false) {
   const decisions = {
     codeDecides: [
       '路径白名单校验与符号链接逃逸拦截',
-      '把 AI 语义决策重建为安全的 create_dir/move/rename 步骤',
+      renameOnly
+        ? '把 AI 语义决策重建为安全的 rename 步骤（只改名，不建目录、不移动）'
+        : '把 AI 语义决策重建为安全的 create_dir/move/rename 步骤',
       'SHA-256 去重、执行顺序、逐步落库与逆序撤销'
     ],
     modelDecides: [

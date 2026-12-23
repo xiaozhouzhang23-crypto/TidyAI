@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildPlan, wantsArchive, wantsAutoNaming, wantsImageClassify, wantsRename } = require('./rules.cjs');
+const { buildPlan, wantsArchive, wantsAutoNaming, wantsImageClassify, wantsRename, wantsRenameOnly } = require('./rules.cjs');
 const docCache = require('./doc-cache.cjs');
 const aiConfig = require('./ai-config.cjs');
 
@@ -67,13 +67,17 @@ async function planWithFallback(instruction, rootDir, options = {}) {
       const { decide } = require('./ai-decision.cjs');
       const { buildAIPlan } = require('./ai-plan.cjs');
       const decision = await decide(instruction, rootDir);
-      const built = buildAIPlan(decision, rootDir, wantsRename(instruction));
-      if (!built.plan.length) throw new Error('AI 未生成任何步骤');
+      const renameOnly = wantsRenameOnly(instruction);
+      const built = buildAIPlan(decision, rootDir, wantsRename(instruction), { renameOnly });
+      if (!built.plan.length && !renameOnly) throw new Error('AI 未生成任何步骤');
       return {
-        plan: built.plan, summary: built.summary, reasons: built.reasons,
+        plan: built.plan,
+        summary: built.plan.length ? built.summary : 'AI 未从文件内容中识别出可改名的有效信息，未改动任何文件名或文件夹',
+        reasons: built.reasons,
         decisions: built.decisions, parsed: built.parsed,
         aiMeta: built.aiMeta,
-        source: 'ai', notice: null
+        source: 'ai',
+        notice: (!built.plan.length && renameOnly) ? '内容不足以生成规范文件名，已保持原名与位置不变' : null
       };
     } catch (err) {
       // AI 调用失败：明确提示 + 降级到本地规则，不静默成功
